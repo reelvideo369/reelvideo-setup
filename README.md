@@ -1,7 +1,28 @@
-# Reel Video setup files
+# Reel Video setup
 
-Data files only. Each tool keeps its own licence. Download from the v1 release:
-https://github.com/reelvideo369/reelvideo-setup/releases/download/v1/FILE
+A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, a browser for frames, Remotion for the edit, FFmpeg for the final file.
+
+## Install
+
+This repo has no installer to run. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first. The files in the v1 release are only a backup for a source that cannot be reached; check their SHA-256 (table at the end) before use. Keep any tool that is already installed and working.
+
+1. Tools: Node.js 22 (https://nodejs.org/), FFmpeg, a Chromium browser, and the Noto fonts (Ubuntu package fonts-noto-core).
+2. Python: make ~/reel-video/.venv, then from PyPI:
+   pip install kokoro-onnx==0.6.1 onnxruntime soundfile numpy scipy pillow phonemizer playwright
+3. Kokoro voice files, saved in ~/reel-video/kokoro:
+   https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx
+   https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+4. npm packages, in ~/reel-video/remotion, from the npm registry:
+   npm install remotion @remotion/cli @remotion/transitions @remotion/media-utils @remotion/layout-utils @remotion/fonts react react-dom puppeteer
+   npm install --save-dev typescript @types/react
+   npm install @fontsource/noto-sans-devanagari @fontsource/inter @fontsource/instrument-serif @fontsource/space-grotesk @fontsource/cinzel @fontsource/cormorant-garamond @fontsource/mukta
+5. Test: speak one short line with Kokoro, capture one browser frame, join them into a short MP4 with FFmpeg. Then report each tool, its version and its source.
+
+Notes: Remotion has its own licence (free for individuals and small teams, a paid licence for larger companies: https://www.remotion.dev/license). The Kokoro files in step 3 are the kokoro-onnx project's own files; kokoro-v1.0.int8.onnx and voices-v1.0.bin in this release are different builds of the same model and voices.
+
+## Files in the v1 release (backup)
+
+Each tool keeps its own licence. Download link: https://github.com/reelvideo369/reelvideo-setup/releases/download/v1/FILE
 
 | File | What it is | Licence | Official source |
 |---|---|---|---|
