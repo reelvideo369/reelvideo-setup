@@ -4,7 +4,7 @@ A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, a brows
 
 ## Install
 
-This repo has no installer to run. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first. The files in the v1 release are only a backup for a source that cannot be reached; check their SHA-256 (table at the end) before use. Keep any tool that is already installed and working.
+This repo has no installer to run. It holds two small helper scripts, tts.py and make_bgm.py; read them before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first. The files in the v1 release are only a backup for a source that cannot be reached; check their SHA-256 (table at the end) before use. Keep any tool that is already installed and working.
 
 1. Tools: Node.js 22 (https://nodejs.org/), FFmpeg, a Chromium browser, and the Noto fonts (Ubuntu package fonts-noto-core).
 
@@ -29,7 +29,16 @@ This repo has no installer to run. "Install this" means: set up the tools below 
    npm install @fontsource/noto-sans-devanagari @fontsource/inter @fontsource/instrument-serif @fontsource/space-grotesk @fontsource/cinzel @fontsource/cormorant-garamond @fontsource/mukta
    ```
 
-5. Test: speak one short line with Kokoro, capture one browser frame, join them into a short MP4 with FFmpeg. Then report each tool, its version and its source.
+5. Helper scripts: copy tts.py and make_bgm.py from this repo into ~/reel-video/tools. Examples:
+
+   ```
+   ~/reel-video/.venv/bin/python ~/reel-video/tools/tts.py "Hello there." ~/reel-video/out/vo-01.wav --lang en-us --voice am_michael
+   ~/reel-video/.venv/bin/python ~/reel-video/tools/make_bgm.py --out ~/reel-video/music
+   ```
+
+   tts.py makes the voice-over with Kokoro (--list-voices shows the voices; --lang hi for Hindi). make_bgm.py makes 5 original background music tracks from code (it needs numpy, scipy and FFmpeg).
+
+6. Test: speak one short line with tts.py, capture one browser frame, join them into a short MP4 with FFmpeg. Then report each tool, its version and its source.
 
 Notes: Remotion has its own licence (free for individuals and small teams, a paid licence for larger companies: https://www.remotion.dev/license). The Kokoro files in step 3 are the kokoro-onnx project's own files; kokoro-v1.0.int8.onnx and voices-v1.0.bin in this release are different builds of the same model and voices.
 
