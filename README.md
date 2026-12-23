@@ -6,7 +6,7 @@ A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, a brows
 
 This repo has no installer to run. It holds two small helper scripts, tts.py and make_bgm.py; read them before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first. The files in the v1 release are only a backup for a source that cannot be reached; check their SHA-256 (table at the end) before use. Keep any tool that is already installed and working.
 
-1. Tools: Node.js 22 (https://nodejs.org/), FFmpeg, a Chromium browser, and the Noto fonts (Ubuntu package fonts-noto-core).
+1. Tools: Node.js 22 (https://nodejs.org/), FFmpeg, a Chromium browser, and the Noto fonts (Ubuntu package fonts-noto-core; run `apt-get update` first if the package is not found).
 
 2. Python: make ~/reel-video/.venv, then install from PyPI:
 
@@ -19,6 +19,13 @@ This repo has no installer to run. It holds two small helper scripts, tts.py and
    ```
    https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx
    https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+   ```
+
+   SHA-256 of these two official files, as downloaded on 2026-12-23 (they differ from the backup files in the table at the end, which are other builds):
+
+   ```
+   6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb  kokoro-v1.0.int8.onnx
+   bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  voices-v1.0.bin
    ```
 
 4. npm packages: in ~/reel-video/remotion, run these three commands (npm registry):
