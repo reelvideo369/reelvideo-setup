@@ -49,6 +49,19 @@ This repo has no installer to run. It holds two small helper scripts, tts.py and
 
 Notes: Remotion has its own licence (free for individuals and small teams, a paid licence for larger companies: https://www.remotion.dev/license). The Kokoro files in step 3 are the kokoro-onnx project's own files; kokoro-v1.0.int8.onnx and voices-v1.0.bin in this release are different builds of the same model and voices.
 
+## Faster rendering (one encode)
+
+Render the final MP4 in one pass. Remotion can write the finished file itself, so no second FFmpeg encode is needed:
+
+```
+npx remotion render src/index.ts <Composition> out/video.mp4 --codec=h264 --crf=18 --x264-preset=fast --color-space=bt709 --pixel-format=yuv420p --audio-bitrate=192k
+```
+
+- The result is H.264 `yuv420p` (TV range, bt709) with AAC audio, ready for phones and social sites.
+- Without `--pixel-format=yuv420p` and `--color-space=bt709`, a JPEG-frame render comes out as `yuvj420p` (full range) and needs a second encode to fix.
+- For MOV, copy the streams: `ffmpeg -i video.mp4 -c copy -f mov video.mov`. WebM still needs its own encode (`libvpx-vp9` + `libopus`).
+- Measured on a 16-core server, 30-second 1080x1920 reel: 114 s with two encodes, 96 s with one.
+
 ## Files in the v1 release (backup)
 
 Each tool keeps its own licence. Download link: https://github.com/reelvideo369/reelvideo-setup/releases/download/v1/FILE
