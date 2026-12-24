@@ -4,9 +4,9 @@ A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, an HTML
 
 ## Install
 
-This repo has no installer to run. It holds one helper script, reel.py, with 7 commands (tts, bgm, capture, encode, music-fit, loudnorm, check); read it before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first. The files in the v1 release are only a backup for a source that cannot be reached; check their SHA-256 (table at the end) before use. Keep any tool that is already installed and working.
+This repo has no installer to run. It holds one helper script, reel.py, with 7 commands (tts, bgm, capture, encode, music-fit, loudnorm, check); read it before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first. The files in the v2 release are only a backup (fonts.tgz in step 4 is used first) for a source that cannot be reached; check their SHA-256 (table at the end) before use. Keep any tool that is already installed and working.
 
-1. Tools: Node.js 22 (https://nodejs.org/), FFmpeg, a Chromium browser, and the Noto fonts (Ubuntu package fonts-noto-core; run `apt-get update` first if the package is not found).
+1. Tools: Node.js 22 (https://nodejs.org/; only needed if fonts.tgz in step 4 cannot be reached), FFmpeg, a Chromium browser, and the Noto fonts (Ubuntu package fonts-noto-core; run `apt-get update` first if the package is not found).
 
 2. Python: make ~/reel-video/.venv, then install from PyPI:
 
@@ -28,11 +28,15 @@ This repo has no installer to run. It holds one helper script, reel.py, with 7 c
    bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  voices-v1.0.bin
    ```
 
-4. Fonts (npm registry): put the web fonts the HTML pages use in ~/reel-video/fonts:
+4. Fonts: get fonts.tgz from release v2 (https://github.com/reelvideo369/reelvideo-setup/releases/download/v2/fonts.tgz), check its SHA-256 (table at the end), and extract it into ~/reel-video, which gives ~/reel-video/fonts/@fontsource/<font>/. It holds the 7 web fonts of the setup with their licence files (SIL Open Font License 1.1).
+
+   Only if it cannot be reached:
 
    ```
    mkdir -p ~/reel-video/fonts && cd ~/reel-video/fonts && npm install @fontsource/noto-sans-devanagari @fontsource/inter @fontsource/instrument-serif @fontsource/space-grotesk @fontsource/cinzel @fontsource/cormorant-garamond @fontsource/mukta
    ```
+
+   HTML pages load the fonts from these local files (@font-face with a file:// or relative path); never from a web font service.
 
    Frames are captured with Python Playwright (installed in step 2). Never download a Playwright browser: launch the Chromium from step 1 with executable_path, for example `p.chromium.launch(executable_path="<path to chromium>", args=["--no-sandbox"])`.
 
@@ -70,9 +74,9 @@ Join the PNG frames of each scene into an MP4 in one encode, ready for phones an
 ffmpeg -framerate 30 -i frames/%05d.png -i voice.wav -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -c:v libx264 -preset fast -crf 18 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -c:a aac -b:a 192k -shortest -movflags +faststart scene.mp4
 ```
 
-## Files in the v1 release (backup)
+## Files in the v2 release (backup)
 
-Each tool keeps its own licence. Download link: https://github.com/reelvideo369/reelvideo-setup/releases/download/v1/FILE
+Each tool keeps its own licence. Download link: https://github.com/reelvideo369/reelvideo-setup/releases/download/v2/FILE
 
 | File | What it is | Licence | Official source |
 |---|---|---|---|
@@ -82,9 +86,8 @@ Each tool keeps its own licence. Download link: https://github.com/reelvideo369/
 | node-linux-x64.tar.xz | Node.js v22.24.0 | MIT | https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz (hash in SHASUMS256.txt there) |
 | kokoro-v1.0.int8.onnx | Kokoro voice model (same file as onnx/model_quantized.onnx) | Apache-2.0 | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_quantized.onnx |
 | voices-v1.0.bin | The 54 Kokoro voices packed in one file (bundle made for this release) | Apache-2.0 | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX |
-| npm-cache.tgz | npm package cache (bundle made for this release) | each package's own licence | https://www.npmjs.com/ |
 | cp312.tar, cp313.tar | Python packages for Python 3.12 and 3.13 (bundles made for this release) | each package's own licence | https://pypi.org/ |
-| manifest.json | List of the setup files and sizes | - | - |
+| fonts.tgz | The 7 web fonts of the setup (@fontsource packages with their licence files) | OFL-1.1 (fonts), MIT (packaging) | https://fontsource.org/ |
 
 ## Checked against the official files
 
@@ -94,15 +97,16 @@ The other files are bundles made for this release, so no official hash exists fo
 
 ## SHA-256
 
-| File | Bytes | SHA-256 |
+| File | Size (bytes) | SHA-256 |
 |---|---|---|
 | chrome-linux.zip | 173675209 | e78cda52fa7e847abcd36a48ffabda43e71e2220a3e9a398f7c9a179529570a5 |
 | ffmpeg-linux.tar.xz | 41888096 | abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67 |
 | fonts-noto-core.deb | 13291094 | 4fee136cb12fc197703a340e010478f780a41044339fcefbd78ed9aa96c8b617 |
 | node-linux-x64.tar.xz | 31188248 | d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2 |
-| npm-cache.tgz | 161634937 | 87aa8b5cd47b6105e2a63094c62f33be3f87dca9b969fb2b16e3312fa4c10d61 |
 | cp312.tar | 244899840 | af7609c640d09a9fcb06984bc204a5e7336bf346c969158f6388304bb3aedfb8 |
 | cp313.tar | 244858880 | 991bfadf1dc0502096b0e1af20cdacb37f174a6c9fa94543eac59f87ef6c74d9 |
 | kokoro-v1.0.int8.onnx | 92361116 | fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478 |
 | voices-v1.0.bin | 28213318 | 29be87102afccf8d67d20371259039aca837fe829c0d86a9e53d2c18aeade5a9 |
-| manifest.json | 253 | 53299a7e45057f1ad38de5f429991d3e6952deba357273bcfb41a7873942bfc7 |
+| fonts.tgz | 4514127 | a2a0be9dcdf69e0d6a94f153983b1f11e0a309a9b27d3e748429e22e816b10cf |
+
+Release v1 is kept unchanged for older prompts: https://github.com/reelvideo369/reelvideo-setup/releases/tag/v1
