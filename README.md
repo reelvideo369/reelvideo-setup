@@ -1,6 +1,6 @@
 # Reel Video setup
 
-A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, a browser for frames, Remotion for the edit, FFmpeg for the final file.
+A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, a browser for frames, an HTML page captured with Playwright for the frames, FFmpeg for the final file.
 
 ## Install
 
@@ -28,13 +28,13 @@ This repo has no installer to run. It holds two small helper scripts, tts.py and
    bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  voices-v1.0.bin
    ```
 
-4. npm packages: in ~/reel-video/remotion, run these three commands (npm registry):
+4. Fonts (npm registry): put the web fonts the HTML pages use in ~/reel-video/fonts:
 
    ```
-   npm install remotion @remotion/cli @remotion/transitions @remotion/media-utils @remotion/layout-utils @remotion/fonts react react-dom puppeteer
-   npm install --save-dev typescript @types/react
-   npm install @fontsource/noto-sans-devanagari @fontsource/inter @fontsource/instrument-serif @fontsource/space-grotesk @fontsource/cinzel @fontsource/cormorant-garamond @fontsource/mukta
+   mkdir -p ~/reel-video/fonts && cd ~/reel-video/fonts && npm install @fontsource/noto-sans-devanagari @fontsource/inter @fontsource/instrument-serif @fontsource/space-grotesk @fontsource/cinzel @fontsource/cormorant-garamond @fontsource/mukta
    ```
+
+   Frames are captured with Python Playwright (installed in step 2). Never download a Playwright browser: launch the Chromium from step 1 with executable_path, for example `p.chromium.launch(executable_path="<path to chromium>", args=["--no-sandbox"])`.
 
 5. Helper scripts: copy tts.py and make_bgm.py from this repo into ~/reel-video/tools. Examples:
 
@@ -45,22 +45,17 @@ This repo has no installer to run. It holds two small helper scripts, tts.py and
 
    tts.py makes the voice-over with Kokoro (--list-voices shows the voices; --lang hi for Hindi). make_bgm.py makes 5 original background music tracks from code (it needs numpy, scipy and FFmpeg).
 
-6. Test: speak one short line with tts.py, capture one browser frame, join them into a short MP4 with FFmpeg. Then report each tool, its version and its source.
+6. Test: speak one short line with tts.py; open a small HTML page with a render(t) function in Playwright (the Chromium from step 1), save 3 frames as PNG; join them with the voice into a short MP4 with FFmpeg. Then report each tool, its version and its source.
 
-Notes: Remotion has its own licence (free for individuals and small teams, a paid licence for larger companies: https://www.remotion.dev/license). The Kokoro files in step 3 are the kokoro-onnx project's own files; kokoro-v1.0.int8.onnx and voices-v1.0.bin in this release are different builds of the same model and voices.
+Notes: The Kokoro files in step 3 are the kokoro-onnx project's own files; kokoro-v1.0.int8.onnx and voices-v1.0.bin in this release are different builds of the same model and voices.
 
-## Faster rendering (one encode)
+## Encoding the frames
 
-Render the final MP4 in one pass. Remotion can write the finished file itself, so no second FFmpeg encode is needed:
+Join the PNG frames of each scene into an MP4 in one encode, ready for phones and social sites:
 
 ```
-npx remotion render src/index.ts <Composition> out/video.mp4 --codec=h264 --crf=18 --x264-preset=fast --color-space=bt709 --pixel-format=yuv420p --audio-bitrate=192k
+ffmpeg -framerate 30 -i frames/%05d.png -i voice.wav -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -c:v libx264 -preset fast -crf 18 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -c:a aac -b:a 192k -shortest -movflags +faststart scene.mp4
 ```
-
-- The result is H.264 `yuv420p` (TV range, bt709) with AAC audio, ready for phones and social sites.
-- Without `--pixel-format=yuv420p` and `--color-space=bt709`, a JPEG-frame render comes out as `yuvj420p` (full range) and needs a second encode to fix.
-- For MOV, copy the streams: `ffmpeg -i video.mp4 -c copy -f mov video.mov`. WebM still needs its own encode (`libvpx-vp9` + `libopus`).
-- Measured on a 16-core server, 30-second 1080x1920 reel: 114 s with two encodes, 96 s with one.
 
 ## Files in the v1 release (backup)
 
