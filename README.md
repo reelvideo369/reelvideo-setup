@@ -4,7 +4,7 @@ A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, a brows
 
 ## Install
 
-This repo has no installer to run. It holds two small helper scripts, tts.py and make_bgm.py; read them before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first. The files in the v1 release are only a backup for a source that cannot be reached; check their SHA-256 (table at the end) before use. Keep any tool that is already installed and working.
+This repo has no installer to run. It holds one helper script, reel.py, with 7 commands (tts, bgm, capture, encode, music-fit, loudnorm, check); read it before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first. The files in the v1 release are only a backup for a source that cannot be reached; check their SHA-256 (table at the end) before use. Keep any tool that is already installed and working.
 
 1. Tools: Node.js 22 (https://nodejs.org/), FFmpeg, a Chromium browser, and the Noto fonts (Ubuntu package fonts-noto-core; run `apt-get update` first if the package is not found).
 
@@ -36,16 +36,29 @@ This repo has no installer to run. It holds two small helper scripts, tts.py and
 
    Frames are captured with Python Playwright (installed in step 2). Never download a Playwright browser: launch the Chromium from step 1 with executable_path, for example `p.chromium.launch(executable_path="<path to chromium>", args=["--no-sandbox"])`.
 
-5. Helper scripts: copy tts.py and make_bgm.py from this repo into ~/reel-video/tools. Examples:
+5. Helper script: copy reel.py from this repo into ~/reel-video/tools, and link the 2 Kokoro files next to it:
 
    ```
-   ~/reel-video/.venv/bin/python ~/reel-video/tools/tts.py "Hello there." ~/reel-video/out/vo-01.wav --lang en-us --voice am_michael
-   ~/reel-video/.venv/bin/python ~/reel-video/tools/make_bgm.py --out ~/reel-video/music
+   ln -sf ~/reel-video/kokoro/kokoro-v1.0.int8.onnx ~/reel-video/kokoro/voices-v1.0.bin ~/reel-video/tools/
    ```
 
-   tts.py makes the voice-over with Kokoro (--list-voices shows the voices; --lang hi for Hindi). make_bgm.py makes 5 original background music tracks from code (it needs numpy, scipy and FFmpeg).
+   Examples (run with the venv Python, for example `~/reel-video/.venv/bin/python ~/reel-video/tools/reel.py <command> ...`):
 
-6. Test: speak one short line with tts.py; open a small HTML page with a render(t) function in Playwright (the Chromium from step 1), save 3 frames as PNG; join them with the voice into a short MP4 with FFmpeg. Then report each tool, its version and its source.
+   ```
+   reel.py tts "Hello there." out/vo-01.wav --lang en-us --voice am_michael
+   reel.py bgm --seed 6 --out ~/reel-video/output
+   reel.py capture page.html frames/s1 --start 0 --secs 5 --fps 30 --size 1080x1920
+   reel.py encode frames scenes --fps 30
+   reel.py music-fit audio/music/bgm.mp3 30 audio/music/music.wav
+   reel.py loudnorm audio/mix_pre.wav audio/mix_final.wav 30
+   reel.py check out/video.mp4 --secs 30 --size 1080x1920
+   ```
+
+   reel.py <command> --help shows the options of a command.
+
+   reel.py tts makes the voice-over with Kokoro (--list-voices shows the voices; --lang hi for Hindi). reel.py bgm makes 5 original background music tracks from code (it needs numpy, scipy and FFmpeg).
+
+6. Test: reel.py tts for one short line; reel.py capture for 3 frames of a small HTML page with a render(t) function; reel.py encode to join them; then reel.py check on the test MP4 (add --no-audio if it has no sound). Then report each tool, its version and its source.
 
 Notes: The Kokoro files in step 3 are the kokoro-onnx project's own files; kokoro-v1.0.int8.onnx and voices-v1.0.bin in this release are different builds of the same model and voices.
 

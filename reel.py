@@ -1,31 +1,100 @@
 #!/usr/bin/env python3
-"""
-Original Background Music Generator
------------------------------------
-Makes 5 original background tracks for short videos. Everything is built
-from pure math (oscillators + noise): no samples, no loops and no melodies
-from any existing song.
+"""reel.py - all the helper tools for making a narrated video reel, in one file.
 
-Tracks:
-  1. Sky Runner        - bright anime-pop / J-rock energy
-  2. Neon Reboot       - dreamy melodic phonk / synth edit
-  3. Replicant Dreams  - retro 80s synthwave
-  4. Midnight Blue     - lo-fi chill jazzy beat
-  5. Focus Mode        - dark cinematic motivation pulse
-
-Requirements: Python 3, numpy, scipy, ffmpeg (for MP3)
-Usage:        python make_bgm.py                 -> writes WAV + MP3 files to ./output
-              python make_bgm.py --seed 7        -> new melodies (each seed = new tunes)
-              python make_bgm.py --out ~/reel-video/output
-Licence:      MIT (the script and the music it makes)
+Commands (run with the venv Python, for example ~/reel-video/.venv/bin/python ~/reel-video/tools/reel.py <command> ...):
+  tts        offline voice-over with Kokoro          reel.py tts "Hello there." out/vo-01.wav --lang en-us --voice am_michael
+  bgm        5 original background music tracks      reel.py bgm --seed 6 --out ~/reel-video/output
+  capture    frames of an HTML page with render(t)   reel.py capture page.html frames/s1 --start 0 --secs 5 --fps 30 --size 1080x1920
+  encode     scene frames -> scene MP4s -> one MP4   reel.py encode frames scenes --fps 30
+  music-fit  fit a music track to the video length   reel.py music-fit audio/music/bgm.mp3 30 audio/music/music.wav
+  loudnorm   two-pass loudness (-15 LUFS)            reel.py loudnorm audio/mix_pre.wav audio/mix_final.wav 30
+  check      final checks of the finished MP4        reel.py check out/video.mp4 --secs 30 --size 1080x1920
+"reel.py <command> --help" shows the options of a command. Each command loads only the libraries it needs.
+Licence: MIT (this file and the music it makes); the Kokoro model and voices are Apache-2.0.
 """
-import argparse, os, shutil, subprocess, wave
-import numpy as np
-from scipy.signal import butter, lfilter, fftconvolve
+import argparse
+import glob
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import wave
+
+FFMPEG = shutil.which("ffmpeg") or os.path.expanduser("~/.local/bin/ffmpeg")
+FFPROBE = shutil.which("ffprobe") or os.path.expanduser("~/.local/bin/ffprobe")
+
+
+# ===================================================================== tts (Kokoro voice-over)
+MODEL, VOICES = "kokoro-v1.0.int8.onnx", "voices-v1.0.bin"
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOME_DIR = os.path.join(os.path.expanduser("~"), "reel-video", "kokoro")
+
+# Kokoro language codes, with a few easy names
+LANGS = {"en": "en-us", "english": "en-us", "en-us": "en-us", "en-gb": "en-gb", "hi": "hi", "hindi": "hi",
+         "es": "es", "spanish": "es", "fr": "fr-fr", "fr-fr": "fr-fr", "french": "fr-fr", "it": "it", "italian": "it",
+         "pt": "pt-br", "pt-br": "pt-br", "portuguese": "pt-br", "ja": "ja", "japanese": "ja",
+         "zh": "cmn", "cmn": "cmn", "chinese": "cmn"}
+# a sensible voice for each language when --voice is not given (first letter = language, second = f/m)
+DEFAULT_VOICE = {"en-us": "af_heart", "en-gb": "bf_emma", "hi": "hf_alpha", "es": "ef_dora", "fr-fr": "ff_siwis",
+                 "it": "if_sara", "pt-br": "pf_dora", "ja": "jf_alpha", "cmn": "zf_xiaobei"}
+PREFIX = {"en-us": "a", "en-gb": "b", "hi": "h", "es": "e", "fr-fr": "f", "it": "i", "pt-br": "p", "ja": "j", "cmn": "z"}
+
+
+def _tts_find(name, model_dir):
+    for d in ([model_dir] if model_dir else []) + [HERE, HOME_DIR]:
+        f = os.path.join(os.path.expanduser(d), name)
+        if os.path.isfile(f):
+            return f
+    sys.exit("Missing Kokoro file %s: put it in ~/reel-video/kokoro (see the README)." % name)
+
+
+def cmd_tts(argv):
+    p = argparse.ArgumentParser(prog="reel.py tts", description="Offline voice-over with Kokoro TTS")
+    p.add_argument("text", nargs="?", help="the text, or the path of a UTF-8 .txt file")
+    p.add_argument("out", nargs="?", help="the .wav file to write")
+    p.add_argument("--lang", default="en-us", help="en-us, en-gb, hi, es, fr-fr, it, pt-br, ja or cmn (default en-us)")
+    p.add_argument("--voice", help="a Kokoro voice, for example af_heart, am_michael, hf_alpha, hm_omega")
+    p.add_argument("--speed", type=float, default=1.0, help="1.0 = normal; 0.9 a little slower")
+    p.add_argument("--model-dir", help="folder with %s and %s" % (MODEL, VOICES))
+    p.add_argument("--list-voices", action="store_true", help="print the voices for --lang (or all) and stop")
+    a = p.parse_args(argv)
+
+    lang = LANGS.get(a.lang.lower(), a.lang)
+    import soundfile as sf
+    from kokoro_onnx import Kokoro
+    k = Kokoro(_tts_find(MODEL, a.model_dir), _tts_find(VOICES, a.model_dir))
+    voices = sorted(k.get_voices())
+    if a.list_voices:
+        pre = PREFIX.get(lang) if "--lang" in argv else None
+        print("\n".join(v for v in voices if not pre or v.startswith(pre)))
+        return
+    if not a.text or not a.out:
+        p.error("give the text and the .wav file to write (or --list-voices)")
+    voice = a.voice or DEFAULT_VOICE.get(lang, "af_heart")
+    if voice not in voices:
+        sys.exit("Unknown voice %s. See: reel.py tts --list-voices --lang %s" % (voice, lang))
+    text = open(a.text, encoding="utf-8").read() if os.path.isfile(a.text) else a.text
+    samples, sr = k.create(text.strip(), voice=voice, speed=a.speed, lang=lang)
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    sf.write(a.out, samples, sr)
+    print("saved %s (%.2f s, %s, %s)" % (a.out, len(samples) / sr, lang, voice))
+
+
+# ===================================================================== bgm (original background music)
+
+def _bgm_imports():
+    """numpy and scipy are loaded only for the bgm command."""
+    global np, butter, lfilter, fftconvolve
+    import numpy as np
+    from scipy.signal import butter, lfilter, fftconvolve
+
 
 SR = 44100
 # FFmpeg: from PATH, or ~/.local/bin when PATH was not kept
-FFMPEG = shutil.which("ffmpeg") or os.path.expanduser("~/.local/bin/ffmpeg")
 
 
 # ------------------------------------------------------------------ basics
@@ -531,13 +600,254 @@ def track5_focus_mode(rng, outdir):
 
 
 # ------------------------------------------------------------------ main
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
+
+def cmd_bgm(argv):
+    _bgm_imports()
+    ap = argparse.ArgumentParser(prog="reel.py bgm", description="Make 5 original background music tracks (WAV and MP3)")
     ap.add_argument("--seed", type=int, default=2026, help="change for brand-new melodies")
     ap.add_argument("--out", default="output")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     for i, fn in enumerate([track1_sky_runner, track2_neon_reboot, track3_replicant_dreams,
                             track4_midnight_blue, track5_focus_mode]):
         print(f"Rendering track {i + 1}/5 ...")
-        fn(np.random.default_rng(a.seed + i), a.out)
+        fn(np.random.default_rng(a.seed + i), os.path.expanduser(a.out))
     print("Done.")
+
+
+# ===================================================================== capture (HTML page -> PNG frames)
+def find_chromium(given):
+    for c in [given, os.environ.get("CHROME_PATH")] + [shutil.which(n) for n in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")]:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    for pat in ("~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome", "/opt/pw-browsers/chromium-*/chrome-linux*/chrome", "~/reel-video/chromium/**/chrome"):
+        hits = sorted(glob.glob(os.path.expanduser(pat), recursive=True))
+        if hits:
+            return hits[-1]
+    sys.exit("capture: no Chromium found. Pass --chromium <path> or set CHROME_PATH.")
+
+
+def cmd_capture(argv):
+    from playwright.sync_api import sync_playwright
+    p = argparse.ArgumentParser(prog="reel.py capture", description="Capture an HTML page with a render(t) function, frame by frame")
+    p.add_argument("page"); p.add_argument("out")
+    p.add_argument("--start", type=float, default=0.0, help="first time in seconds (default 0)")
+    p.add_argument("--secs", type=float, required=True, help="how many seconds to capture")
+    p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--size", default="1080x1920", help="WIDTHxHEIGHT")
+    p.add_argument("--chromium", help="path of the Chromium or Chrome program")
+    a = p.parse_args(argv)
+    w, h = (int(x) for x in a.size.lower().split("x"))
+    n = int(round(a.secs * a.fps))
+    os.makedirs(a.out, exist_ok=True)
+    for f in glob.glob(os.path.join(a.out, "*.png")):
+        os.remove(f)
+    url = a.page if "://" in a.page else "file://" + os.path.abspath(a.page)
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(executable_path=find_chromium(a.chromium),
+                               args=["--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--force-color-profile=srgb"])
+        pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=1)
+        pg.goto(url, wait_until="load")
+        pg.evaluate("""async () => {
+            if (document.fonts && document.fonts.ready) await document.fonts.ready;
+            await Promise.all([...document.images].map(i => i.decode().catch(() => null)));
+        }""")
+        if not pg.evaluate("typeof window.render === 'function'"):
+            b.close()
+            sys.exit("capture: the page has no window.render(t) function.")
+        for i in range(n):
+            t = a.start + i / a.fps
+            pg.evaluate("async t => { await window.render(t); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }", t)
+            pg.screenshot(path=os.path.join(a.out, "f%04d.png" % (i + 1)), clip={"x": 0, "y": 0, "width": w, "height": h})
+        b.close()
+    print("saved %d frames (%gs at %d fps, %dx%d) in %s" % (n, a.secs, a.fps, w, h, a.out))
+
+
+# ===================================================================== encode (frames -> MP4)
+
+
+def frames_of(path):
+    r = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-count_frames", "-show_entries", "stream=nb_read_frames",
+                        "-of", "csv=p=0", path], capture_output=True, text=True)
+    return int((r.stdout.strip() or "0").split(",")[0])
+
+
+def cmd_encode(argv):
+    p = argparse.ArgumentParser(prog="reel.py encode", description="Encode scene frames and join them into one MP4")
+    p.add_argument("frames"); p.add_argument("scenes")
+    p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--crf", type=int, default=17)
+    a = p.parse_args(argv)
+    dirs = sorted((d for d in glob.glob(os.path.join(a.frames, "s*")) if re.fullmatch(r"s\d+", os.path.basename(d))),
+                  key=lambda d: int(os.path.basename(d)[1:]))
+    if not dirs:
+        sys.exit("encode: no scene folders (s1, s2, ...) in %s" % a.frames)
+    os.makedirs(a.scenes, exist_ok=True)
+    parts, total = [], 0
+    for d in dirs:
+        k = int(os.path.basename(d)[1:])
+        pngs = sorted(glob.glob(os.path.join(d, "*.png")))
+        out = os.path.join(a.scenes, "scene-%02d.mp4" % k)
+        if not pngs:
+            sys.exit("scene %d failed: %s has no PNG frames" % (k, d))
+        r = subprocess.run([FFMPEG, "-y", "-v", "error", "-nostdin", "-framerate", str(a.fps), "-pattern_type", "glob",
+                            "-i", os.path.join(d, "*.png"), "-vf", "setsar=1", "-c:v", "libx264", "-preset", "veryfast",
+                            "-crf", str(a.crf), "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
+                            "-color_trc", "bt709", "-r", str(a.fps), out])
+        if r.returncode:
+            sys.exit("scene %d failed: FFmpeg could not encode %s" % (k, d))
+        n = frames_of(out)
+        if n != len(pngs):
+            sys.exit("scene %d failed: %d frames in, %d frames out" % (k, len(pngs), n))
+        print("scene %02d: %d frames (%.2f s)" % (k, n, n / a.fps))
+        parts.append(out); total += n
+    lst = os.path.join(a.scenes, "list.txt")
+    with open(lst, "w") as f:
+        f.writelines("file '%s'\n" % os.path.basename(x) for x in parts)
+    video = os.path.join(a.scenes, "video.mp4")
+    subprocess.run([FFMPEG, "-y", "-v", "error", "-nostdin", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", video], check=True)
+    n = frames_of(video)
+    print("joined %d scenes: %s, %d frames (%.2f s)%s" % (len(parts), video, n, n / a.fps, "" if n == total else "  WARNING: expected %d" % total))
+
+
+# ===================================================================== music-fit
+
+
+def _mf_length(path):
+    r = subprocess.run([FFPROBE, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", path],
+                       capture_output=True, text=True, check=True)
+    return float(r.stdout.strip())
+
+
+def cmd_music_fit(argv):
+    p = argparse.ArgumentParser(prog="reel.py music-fit", description="Fit a music track to the video length")
+    p.add_argument("src"); p.add_argument("secs", type=float); p.add_argument("dst")
+    p.add_argument("--fade-in", type=float, default=0.5); p.add_argument("--fade-out", type=float, default=1.5)
+    p.add_argument("--crossfade", type=float, default=1.0)
+    a = p.parse_args(argv)
+    L = _mf_length(a.src)
+    x = min(a.crossfade, L / 4)
+    k = 1 if L >= a.secs else math.ceil((a.secs - x) / (L - x))
+    ins, filt = [], []
+    for i in range(k):
+        ins += ["-i", a.src]
+    if k == 1:
+        chain = "[0:a]"
+    else:
+        prev = "[0:a]"
+        for i in range(1, k):
+            out = "[x%d]" % i
+            filt.append("%s[%d:a]acrossfade=d=%g:c1=tri:c2=tri%s" % (prev, i, x, out))
+            prev = out
+        chain = prev
+    filt.append("%satrim=0:%g,asetpts=N/SR/TB,afade=t=in:st=0:d=%g,afade=t=out:st=%g:d=%g,aresample=48000[out]" % (
+        chain, a.secs, a.fade_in, max(0, a.secs - a.fade_out), a.fade_out))
+    subprocess.run([FFMPEG, "-y", "-v", "error", "-nostdin"] + ins + ["-filter_complex", ";".join(filt), "-map", "[out]",
+                    "-ac", "2", "-c:a", "pcm_s16le", a.dst], check=True)
+    print("saved %s (%g s from a %.1f s track, %d cop%s)" % (a.dst, a.secs, L, k, "y" if k == 1 else "ies"))
+
+
+# ===================================================================== loudnorm
+
+
+def cmd_loudnorm(argv):
+    p = argparse.ArgumentParser(prog="reel.py loudnorm", description="Two-pass loudness normalisation with FFmpeg")
+    p.add_argument("src"); p.add_argument("dst"); p.add_argument("secs", type=float)
+    p.add_argument("--lufs", type=float, default=-15.0); p.add_argument("--tp", type=float, default=-1.5)
+    a = p.parse_args(argv)
+    base = "loudnorm=I=%g:TP=%g:LRA=11" % (a.lufs, a.tp)
+    r = subprocess.run([FFMPEG, "-hide_banner", "-nostdin", "-i", a.src, "-af", base + ":print_format=json", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    found = re.findall(r"\{[^{}]*\}", r.stderr)
+    if r.returncode or not found:
+        sys.exit("loudnorm: could not measure %s\n%s" % (a.src, r.stderr[-800:]))
+    m = json.loads(found[-1])
+    f = "%s:measured_I=%s:measured_TP=%s:measured_LRA=%s:measured_thresh=%s:offset=%s:linear=true,aresample=48000" % (
+        base, m["input_i"], m["input_tp"], m["input_lra"], m["input_thresh"], m["target_offset"])
+    subprocess.run([FFMPEG, "-y", "-v", "error", "-nostdin", "-i", a.src, "-af", f, "-t", "%g" % a.secs,
+                    "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", a.dst], check=True)
+    print("saved %s (%g s, %g LUFS)" % (a.dst, a.secs, a.lufs))
+
+
+# ===================================================================== check
+
+
+def probe(path):
+    r = subprocess.run([FFPROBE, "-v", "error", "-count_frames", "-show_streams", "-show_format", "-of", "json", path],
+                       capture_output=True, text=True)
+    if r.returncode:
+        sys.exit("check: ffprobe could not read %s" % path)
+    return json.loads(r.stdout)
+
+
+def rows_ok(path, t, w, h, band=40):
+    """The top and bottom `band` rows look like the rows just inside them (no empty bars)."""
+    with tempfile.TemporaryDirectory() as d:
+        png = os.path.join(d, "f.png")
+        subprocess.run([FFMPEG, "-y", "-v", "error", "-nostdin", "-ss", "%.3f" % t, "-i", path, "-frames:v", "1", png], check=True)
+        from PIL import Image
+        im = Image.open(png).convert("RGB")
+
+        def avg(y0, y1):
+            px = im.crop((0, y0, w, y1)).resize((1, 1), Image.BOX).getpixel((0, 0))
+            return px
+
+        ok = True
+        for edge, inner in (((0, band), (band, band * 2)), ((h - band, h), (h - band * 2, h - band))):
+            a, b = avg(*edge), avg(*inner)
+            if max(abs(x - y) for x, y in zip(a, b)) > 40 and max(a) < 24:
+                ok = False
+        return ok
+
+
+def cmd_check(argv):
+    p = argparse.ArgumentParser(prog="reel.py check", description="Final checks of a finished video")
+    p.add_argument("video"); p.add_argument("--secs", type=float, required=True)
+    p.add_argument("--size", default="1080x1920"); p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--no-audio", action="store_true", help="the video has no sound on purpose")
+    a = p.parse_args(argv)
+    w, h = (int(x) for x in a.size.lower().split("x"))
+    info = probe(a.video)
+    v = next((s for s in info["streams"] if s.get("codec_type") == "video"), None)
+    au = next((s for s in info["streams"] if s.get("codec_type") == "audio"), None)
+    fails = 0
+
+    def say(ok, text):
+        nonlocal fails
+        fails += 0 if ok else 1
+        print(("PASS  " if ok else "FAIL  ") + text)
+
+    if not v:
+        say(False, "no video stream"); sys.exit(1)
+    dur = float(info["format"].get("duration", 0))
+    frames = int(v.get("nb_read_frames") or 0)
+    say(abs(dur - a.secs) <= 0.05, "length %.2f s (wanted %g s)" % (dur, a.secs))
+    say(frames == int(round(a.secs * a.fps)), "frames %d (wanted %d at %d fps)" % (frames, round(a.secs * a.fps), a.fps))
+    say((v["width"], v["height"]) == (w, h), "size %dx%d (wanted %dx%d)" % (v["width"], v["height"], w, h))
+    sar = v.get("sample_aspect_ratio", "1:1")
+    say(sar in ("1:1", "0:1"), "square pixels (SAR %s)" % sar)
+    say(v.get("pix_fmt") == "yuv420p", "pixel format %s (wanted yuv420p)" % v.get("pix_fmt"))
+    if a.no_audio:
+        say(au is None, "no sound, as wanted")
+    else:
+        say(au is not None, "sound: %s" % ("%s, %s Hz, %s channels" % (au["codec_name"], au.get("sample_rate"), au.get("channels")) if au else "missing"))
+    last = max(0.0, dur - 1.5 / a.fps)  # a time that still has a frame, even in a very short video
+    for t in (min(0.1, last), min(dur / 2, last), min(max(0.0, dur - 0.1), last)):
+        say(rows_ok(a.video, t, v["width"], v["height"]), "no empty bars at the top and bottom at %.1f s" % t)
+    print("ALL PASS" if not fails else "%d check(s) failed" % fails)
+    sys.exit(1 if fails else 0)
+
+
+# ===================================================================== command line
+COMMANDS = {"tts": cmd_tts, "bgm": cmd_bgm, "capture": cmd_capture, "encode": cmd_encode,
+            "music-fit": cmd_music_fit, "loudnorm": cmd_loudnorm, "check": cmd_check}
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help") or sys.argv[1] not in COMMANDS:
+        print(__doc__.strip())
+        sys.exit(0 if len(sys.argv) >= 2 and sys.argv[1] in ("-h", "--help", "help") else 2)
+    COMMANDS[sys.argv[1]](sys.argv[2:])
+
+
+if __name__ == "__main__":
+    main()
