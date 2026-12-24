@@ -74,7 +74,6 @@ Each tool keeps its own licence. Download link: https://github.com/reelvideo369/
 | node-linux-x64.tar.xz | Node.js v22.24.0 | MIT | https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz (hash in SHASUMS256.txt there) |
 | kokoro-v1.0.int8.onnx | Kokoro voice model (same file as onnx/model_quantized.onnx) | Apache-2.0 | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_quantized.onnx |
 | voices-v1.0.bin | The 54 Kokoro voices packed in one file (bundle made for this release) | Apache-2.0 | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX |
-| Kokoro-82M-v1.0-ONNX.tar | Kokoro model and voices folder (bundle made for this release) | Apache-2.0 | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX |
 | npm-cache.tgz | npm package cache (bundle made for this release) | each package's own licence | https://www.npmjs.com/ |
 | cp312.tar, cp313.tar | Python packages for Python 3.12 and 3.13 (bundles made for this release) | each package's own licence | https://pypi.org/ |
 | manifest.json | List of the setup files and sizes | - | - |
@@ -98,5 +97,4 @@ The other files are bundles made for this release, so no official hash exists fo
 | cp313.tar | 244858880 | 991bfadf1dc0502096b0e1af20cdacb37f174a6c9fa94543eac59f87ef6c74d9 |
 | kokoro-v1.0.int8.onnx | 92361116 | fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478 |
 | voices-v1.0.bin | 28213318 | 29be87102afccf8d67d20371259039aca837fe829c0d86a9e53d2c18aeade5a9 |
-| Kokoro-82M-v1.0-ONNX.tar | 120596480 | feb04dc70ccf391dc50a751455bb1cb256ff84c21f0fe859c154dd7ee6cae620 |
 | manifest.json | 253 | 53299a7e45057f1ad38de5f429991d3e6952deba357273bcfb41a7873942bfc7 |
