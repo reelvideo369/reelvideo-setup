@@ -76,7 +76,7 @@ ffmpeg -framerate 30 -i frames/%05d.png -i voice.wav -vf "scale=out_color_matrix
 
 ## Files in the v2 release (backup)
 
-Each tool keeps its own licence. Download link: https://github.com/reelvideo369/reelvideo-setup/releases/download/v2/FILE
+Each tool keeps its own licence. All files: https://github.com/reelvideo369/reelvideo-setup/releases/tag/v2 - direct link of one file: `https://github.com/reelvideo369/reelvideo-setup/releases/download/v2/<file name>`
 
 | File | What it is | Licence | Official source |
 |---|---|---|---|
