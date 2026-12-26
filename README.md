@@ -6,8 +6,6 @@ A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, an HTML
 
 This repo has no installer to run. It holds one helper script, reel.py, with 7 commands (tts, bgm, capture, encode, music-fit, loudnorm, check); read it before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first, with one exception: fonts.tgz in step 4 is the main source of the fonts and is always used. The other files in the v3 release are only a backup for a source that cannot be reached. Check the SHA-256 of every release file (table at the end) before use. Keep any tool that is already installed and working.
 
-The visual-skills folder is not part of this install. It is optional reference material (a red and gold design package for an existing video project); leave it alone unless you are asked to use it.
-
 1. Tools: Node.js 22 (https://nodejs.org/; only needed if fonts.tgz in step 4 cannot be reached), FFmpeg, a Chromium browser, and the Noto fonts (Ubuntu package fonts-noto-core; run `apt-get update` first if the package is not found).
 
 2. Python: make ~/reel-video/.venv, then install from PyPI:
