@@ -35,8 +35,10 @@ The visual-skills folder is not part of this install. It is optional reference m
    Use npm only if that download fails (this route needs Node.js from step 1):
 
    ```
-   mkdir -p ~/reel-video/fonts && cd ~/reel-video/fonts && npm install @fontsource/noto-sans-devanagari @fontsource/inter @fontsource/instrument-serif @fontsource/space-grotesk @fontsource/cinzel @fontsource/cormorant-garamond @fontsource/mukta
+   mkdir -p ~/reel-video/fonts && cd ~/reel-video/fonts && npm install @fontsource/noto-sans-devanagari @fontsource/inter @fontsource/instrument-serif @fontsource/space-grotesk @fontsource/cinzel @fontsource/cormorant-garamond @fontsource/mukta && { [ -e @fontsource ] || ln -s node_modules/@fontsource @fontsource; }
    ```
+
+   The last part links fonts/@fontsource to the npm folder, so both routes give the same path: ~/reel-video/fonts/@fontsource/<font>/.
 
    HTML pages load the fonts from these local files (@font-face with a file:// or relative path); never from a web font service.
 
@@ -59,6 +61,8 @@ The visual-skills folder is not part of this install. It is optional reference m
    reel.py loudnorm audio/mix_pre.wav audio/mix_final.wav 30
    reel.py check out/video.mp4 --secs 30 --size 1080x1920
    ```
+
+   Warning: reel.py capture first deletes every .png file already in its output folder (frames/s1 above). Give each capture its own folder that holds nothing else.
 
    reel.py <command> --help shows the options of a command.
 
