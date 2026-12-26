@@ -4,7 +4,9 @@ A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, an HTML
 
 ## Install
 
-This repo has no installer to run. It holds one helper script, reel.py, with 7 commands (tts, bgm, capture, encode, music-fit, loudnorm, check); read it before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first. The files in the v3 release are only a backup (fonts.tgz in step 4 is used first) for a source that cannot be reached; check their SHA-256 (table at the end) before use. Keep any tool that is already installed and working.
+This repo has no installer to run. It holds one helper script, reel.py, with 7 commands (tts, bgm, capture, encode, music-fit, loudnorm, check); read it before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first, with one exception: fonts.tgz in step 4 is the main source of the fonts and is always used. The other files in the v3 release are only a backup for a source that cannot be reached. Check the SHA-256 of every release file (table at the end) before use. Keep any tool that is already installed and working.
+
+The visual-skills folder is not part of this install. It is optional reference material (a red and gold design package for an existing video project); leave it alone unless you are asked to use it.
 
 1. Tools: Node.js 22 (https://nodejs.org/; only needed if fonts.tgz in step 4 cannot be reached), FFmpeg, a Chromium browser, and the Noto fonts (Ubuntu package fonts-noto-core; run `apt-get update` first if the package is not found).
 
@@ -28,9 +30,9 @@ This repo has no installer to run. It holds one helper script, reel.py, with 7 c
    bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  voices-v1.0.bin
    ```
 
-4. Fonts: get fonts.tgz from release v3 (https://github.com/reelvideo369/reelvideo-setup/releases/download/v3/fonts.tgz), check its SHA-256 (table at the end), and extract it into ~/reel-video, which gives ~/reel-video/fonts/@fontsource/<font>/. It holds the 7 web fonts of the setup with their licence files (SIL Open Font License 1.1).
+4. Fonts (main source, not a backup): get fonts.tgz from release v3 (https://github.com/reelvideo369/reelvideo-setup/releases/download/v3/fonts.tgz), check its SHA-256 (table at the end), and extract it into ~/reel-video, which gives ~/reel-video/fonts/@fontsource/<font>/. It holds the 7 web fonts of the setup with their licence files (SIL Open Font License 1.1).
 
-   Only if it cannot be reached:
+   Use npm only if that download fails (this route needs Node.js from step 1):
 
    ```
    mkdir -p ~/reel-video/fonts && cd ~/reel-video/fonts && npm install @fontsource/noto-sans-devanagari @fontsource/inter @fontsource/instrument-serif @fontsource/space-grotesk @fontsource/cinzel @fontsource/cormorant-garamond @fontsource/mukta
@@ -74,7 +76,7 @@ Join the PNG frames of each scene into an MP4 in one encode, ready for phones an
 ffmpeg -framerate 30 -i frames/%05d.png -i voice.wav -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -c:v libx264 -preset fast -crf 18 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -c:a aac -b:a 192k -shortest -movflags +faststart scene.mp4
 ```
 
-## Files in the v3 release (backup)
+## Files in the v3 release (backup, except fonts.tgz)
 
 Each tool keeps its own licence. All files: https://github.com/reelvideo369/reelvideo-setup/releases/tag/v3 - direct link of one file: `https://github.com/reelvideo369/reelvideo-setup/releases/download/v3/<file name>`
 
@@ -88,7 +90,7 @@ Each tool keeps its own licence. All files: https://github.com/reelvideo369/reel
 | voices-v1.0.bin | The 54 Kokoro voices packed in one file (bundle made for this release) | Apache-2.0 | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX |
 | py-common.tar | Python packages that are the same for Python 3.12 and 3.13 (bundle made for this release) | each package's own licence | https://pypi.org/ |
 | cp312.tar, cp313.tar | Python packages built for Python 3.12 and for 3.13; use py-common.tar plus the one for your Python: extract both into one folder and run pip install --no-index --find-links <folder> with the packages of step 2 (bundles made for this release) | each package's own licence | https://pypi.org/ |
-| fonts.tgz | The 7 web fonts of the setup (@fontsource packages with their licence files) | OFL-1.1 (fonts), MIT (packaging) | https://fontsource.org/ |
+| fonts.tgz | The 7 web fonts of the setup (@fontsource packages with their licence files). Main source for step 4, not a backup | OFL-1.1 (fonts), MIT (packaging) | https://fontsource.org/ |
 
 ## Checked against the official files
 
