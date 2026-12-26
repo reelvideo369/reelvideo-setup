@@ -2,10 +2,10 @@
 
 You are working in the existing Cinematic Reel Studio video workspace at `~/reel-video`.
 
-Integrate the attached `cinematic-reel-visual-skills` package as a reusable visual system for the existing `pool6/s19.py` and `pool6/s33.py` pipeline. Do not assume what either file does: inspect the complete current source first.
+Integrate the attached `cinematic-reel-visual-skills` package as a reusable visual system for the existing video pipeline. Do not assume what its source files do: inspect the complete current source first.
 
 ## Required workflow
-1. Inspect `pool6/s19.py`, `pool6/s33.py`, all modules they import, the current HTML/JS templates, and the actual render path.
+1. Inspect the pipeline's main source files, all modules they import, the current HTML/JS templates, and the actual render path.
 2. Identify which stage uses HTML/Puppeteer, which uses Remotion (if any), and which code owns layout, animation, capture, encoding, and output.
 3. Record existing CLI/API arguments, environment variables, job schema, folder paths, output names, and compatibility constraints.
 4. Back up the original files before editing. Do not overwrite or remove existing user assets.
