@@ -28,7 +28,7 @@ This repo has no installer to run. It holds one helper script, reel.py, with 7 c
    bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  voices-v1.0.bin
    ```
 
-4. Fonts (main source, not a backup): get fonts.tgz from release v3 (https://github.com/reelvideo369/reelvideo-setup/releases/download/v3/fonts.tgz), check its SHA-256 (table at the end), and extract it into ~/reel-video, which gives ~/reel-video/fonts/@fontsource/<font>/. It holds the 7 web fonts of the setup with their licence files (SIL Open Font License 1.1).
+4. Fonts (main source, not a backup): get fonts.tgz from release v3 (https://github.com/reelvideo369/reelvideo-setup/releases/download/v3/fonts.tgz), check its SHA-256 (table at the end), and extract it into ~/reel-video, which gives `~/reel-video/fonts/@fontsource/<font>/`. It holds the 7 web fonts of the setup with their licence files (SIL Open Font License 1.1).
 
    Use npm only if that download fails (this route needs Node.js from step 1):
 
@@ -36,7 +36,7 @@ This repo has no installer to run. It holds one helper script, reel.py, with 7 c
    mkdir -p ~/reel-video/fonts && cd ~/reel-video/fonts && npm install @fontsource/noto-sans-devanagari @fontsource/inter @fontsource/instrument-serif @fontsource/space-grotesk @fontsource/cinzel @fontsource/cormorant-garamond @fontsource/mukta && { [ -e @fontsource ] || ln -s node_modules/@fontsource @fontsource; }
    ```
 
-   The last part links fonts/@fontsource to the npm folder, so both routes give the same path: ~/reel-video/fonts/@fontsource/<font>/.
+   The last part links fonts/@fontsource to the npm folder, so both routes give the same path: `~/reel-video/fonts/@fontsource/<font>/`.
 
    HTML pages load the fonts from these local files (@font-face with a file:// or relative path); never from a web font service.
 
@@ -62,7 +62,7 @@ This repo has no installer to run. It holds one helper script, reel.py, with 7 c
 
    Warning: reel.py capture first deletes every .png file already in its output folder (frames/s1 above). Give each capture its own folder that holds nothing else.
 
-   reel.py <command> --help shows the options of a command.
+   `reel.py <command> --help` shows the options of a command.
 
    reel.py tts makes the voice-over with Kokoro (--list-voices shows the voices; --lang hi for Hindi). reel.py bgm makes 5 original background music tracks from code (it needs numpy, scipy and FFmpeg).
 
@@ -91,7 +91,7 @@ Each tool keeps its own licence. All files: https://github.com/reelvideo369/reel
 | kokoro-v1.0.int8.onnx | Kokoro voice model (same file as onnx/model_quantized.onnx) | Apache-2.0 | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model_quantized.onnx |
 | voices-v1.0.bin | The 54 Kokoro voices packed in one file (bundle made for this release) | Apache-2.0 | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX |
 | py-common.tar | Python packages that are the same for Python 3.12 and 3.13 (bundle made for this release) | each package's own licence | https://pypi.org/ |
-| cp312.tar, cp313.tar | Python packages built for Python 3.12 and for 3.13; use py-common.tar plus the one for your Python: extract both into one folder and run pip install --no-index --find-links <folder> with the packages of step 2 (bundles made for this release) | each package's own licence | https://pypi.org/ |
+| cp312.tar, cp313.tar | Python packages built for Python 3.12 and for 3.13; use py-common.tar plus the one for your Python: extract both into one folder and run `pip install --no-index --find-links <folder>` with the packages of step 2 (bundles made for this release) | each package's own licence | https://pypi.org/ |
 | fonts.tgz | The 7 web fonts of the setup (@fontsource packages with their licence files). Main source for step 4, not a backup | OFL-1.1 (fonts), MIT (packaging) | https://fontsource.org/ |
 
 ## Checked against the official files
