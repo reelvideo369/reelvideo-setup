@@ -29,6 +29,8 @@
  *   showcase(hero,u,{badge,tag,title,prop,actions,p}) fills a "hero show" frame with a finished reel in miniature
  *   counter(el,u,at,to,secs)  sweep(el,u,at)  waveform(el,t)  progress(el,p)  zoom(el,u,at)  confetti(u,at)  flyIn(el,u,{at,dir})  flyOut(el,u,{at,dir})  float(el,t,i)
  *   turn(el,t,degrees)  prop(name,size,colour)  k(u,from,to)  ease(k)  smooth(k)  spring(u,{mass,stiffness,damping})  sound(u,"click"|"chime"|"pop"|"tick"|"whoosh")
+ * Done by itself: a phone alone in its scene fills the space; button text that is too long gets smaller; a scene that is too high or wide is made smaller; a .btn without cursor() gets a cursor click.
+ * Sizes for prop() and data-size: up to 2 = part of the frame width (0.42), above 2 = px.
  * Props: play, bolt, star, note, plane, clapper, check, heart, mic, folder, cloud, gift.
  *
  * Licence: MIT. Copyright (c) 2026 Reel Video setup.
@@ -42,7 +44,7 @@
   }
   if (HOME.indexOf("http") !== 0) ["Inter", "Noto Sans Devanagari"].forEach(loadFont);
   var R = {}, W = 1080, H = 1920, M = 1080, tall = true, cfg = null, layer = {}, flyers = [], crossers = [], dust = [];
-  var light = false, sounds = {}, now = 0, base = 0, confettiBits = [], words = [], phrases = [], capBox = null;
+  var light = false, sounds = {}, now = 0, base = 0, confettiBits = [], words = [], phrases = [], capBox = null, scNow = null, dry = true;
   var LEAD = 0.34, OUT = 0.42;          // the next hero starts LEAD seconds before the cut; the old one needs OUT seconds to leave
 
   /* ---------------------------------------------------------------- maths */
@@ -169,9 +171,11 @@
     gift: ["M8 30H28Q18 10 34 8Q46 8 50 26Q54 8 66 8Q82 10 72 30H92V52H88V94H12V52H8Z", "M43 30H57V94H43ZM8 48H92V53H8Z"],
     folder: ["M4 22Q4 14 12 14H36L46 26H88Q96 26 96 34V80Q96 88 88 88H12Q4 88 4 80Z", "M4 40H96V46H4Z"]
   };
+  var ALIAS = { rocket: "plane", send: "plane", spark: "star", sparkle: "star", magic: "star", lightning: "bolt", flash: "bolt", music: "note", video: "clapper", film: "clapper", movie: "clapper", camera: "clapper", tick: "check", shield: "check", done: "check", like: "heart", love: "heart", microphone: "mic", voice: "mic", file: "folder", files: "folder", download: "folder", present: "gift", button: "play", reel: "play" };
   var serial = 0;
   R.prop = function (name, size, colour) {
-    var s = SHAPES[name] || SHAPES.star, id = "rp" + (++serial), n = 9, i, th = size * 0.13, el = document.createElement("div"), h = "", c = colour || "var(--hi)";
+    name = String(name || "").toLowerCase().trim(); size = parseFloat(size) || 0.42; if (size <= 2) size *= M;      // a size up to 2 is a part of the frame width
+    var s = SHAPES[name] || SHAPES[ALIAS[name]] || SHAPES.star, id = "rp" + (++serial), n = 9, i, th = size * 0.13, el = document.createElement("div"), h = "", c = colour || "var(--hi)";
     el.className = "reel-prop"; el.style.cssText = "position:absolute;width:" + size + "px;height:" + size + "px;transform-style:preserve-3d;";
     for (i = 0; i < n; i++) {
       var front = i === n - 1, back = i === 0;
@@ -201,7 +205,7 @@
   };
   R.swap = function (el, u, at, text) {           // the text changes with a small pop, a light sweep and a chime
     el = $(el); if (el._was === undefined) { el._was = el.textContent; el.textContent = ""; el.appendChild(el._txt = document.createElement("span")); }
-    var on = u >= at, v = on ? text : el._was; if (el._txt.textContent !== v) el._txt.textContent = v;
+    if (scNow && scNow.swapAt === undefined) scNow.swapAt = at; var on = u >= at, v = on ? text : el._was; if (el._txt.textContent !== v) el._txt.textContent = v;
     el.style.scale = on ? (0.9 + 0.1 * R.spring(u - at, { mass: 0.6, stiffness: 280, damping: 12 })).toFixed(4) : "1"; R.sweep(el, u, at + 0.05); R.sound(at, "chime");
   };
   R.counter = function (el, u, at, to, secs) {
@@ -210,7 +214,7 @@
   };
   function inside(el, box) { var x = el.offsetWidth / 2, y = el.offsetHeight / 2; while (el && el !== box) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return [x, y]; }
   R.cursor = function (hero, u, stops) {          // a curved path from stop to stop; "click" presses the target
-    hero = $(hero); var c = hero._cur, sz = M * 0.066, i, a, b, k, x, y, pt;
+    hero = $(hero); if (scNow) scNow.cursorUsed = true; var c = hero._cur, sz = M * 0.066, i, a, b, k, x, y, pt;
     if (!c) {
       c = hero._cur = document.createElement("div"); c.style.cssText = "position:absolute;left:0;top:0;z-index:9;width:" + sz + "px;height:" + sz + "px";
       c.innerHTML = '<svg viewBox="0 0 24 24" style="width:100%;height:100%;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))"><path d="M4 2l15 11-7 1 4 7-3 1.5-4-7-5 5z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>';
@@ -297,10 +301,10 @@
     css.textContent = ":root{--u:" + q.toFixed(4) + "px;--bg1:#0b0d1f;--bg2:#120f2d;--text:#fff;--hi:#facc15;--hi-text:#111;--edge:#8b5cf6;--card:color-mix(in srgb,var(--edge) 24%,var(--bg1));--grid:color-mix(in srgb,var(--edge) 36%,transparent);--dust:var(--text)}" +
       "*{box-sizing:border-box}html,body{margin:0;overflow:hidden;background:var(--bg2)}#stage,.reel-stage{position:relative;overflow:hidden;color:var(--text);font-family:" + (cfg.font ? "'" + cfg.font + "'," : "") + "Inter,'Noto Sans Devanagari',Mukta,sans-serif;font-weight:800;background:linear-gradient(180deg,var(--bg1),color-mix(in srgb,var(--bg1) 45%,var(--bg2)) 55%,var(--bg2))}" +
       ".scene{position:absolute;inset:0;visibility:hidden;display:flex;flex-direction:" + (tall ? "column" : "row") + ";align-items:center;justify-content:center;gap:" + px(tall ? 34 : 90) + ";padding:" + zone + "}" +
-      ".scene>.hero{position:relative;flex:none;-webkit-box-reflect:below " + px(12) + " linear-gradient(to bottom,transparent 76%,rgba(0,0,0,.17))}.scene>.hero.plain{-webkit-box-reflect:none}.top{position:absolute;inset:0;z-index:60;pointer-events:none}" +
-      ".phone,.panel,.show,.card{" + surface + "}.phone{width:" + px(tall ? 500 : 470) + ";padding:" + px(74) + " " + px(36) + " " + px(38) + ";border-width:" + px(8) + ";border-radius:" + px(70) + "}.phone:before{content:'';position:absolute;top:" + px(22) + ";left:50%;margin-left:" + px(-70) + ";width:" + px(140) + ";height:" + px(26) + ";border-radius:" + px(20) + ";background:var(--bg1)}" +
+      ".scene>.hero{position:relative;flex:none;-webkit-box-reflect:below " + px(12) + " linear-gradient(to bottom,transparent 76%,rgba(0,0,0,.17))}.scene>.hero.r-low{-webkit-box-reflect:below " + px(12) + " linear-gradient(to bottom,transparent 90%,rgba(0,0,0,.15))}.scene>.hero.plain{-webkit-box-reflect:initial}.top{position:absolute;inset:0;z-index:60;pointer-events:none}" +
+      ".phone,.panel,.show,.card{" + surface + "}.phone{width:" + px(tall ? 560 : 500) + ";padding:" + px(74) + " " + px(36) + " " + px(38) + ";border-width:" + px(8) + ";border-radius:" + px(70) + "}.phone:before{content:'';position:absolute;top:" + px(22) + ";left:50%;margin-left:" + px(-70) + ";width:" + px(140) + ";height:" + px(26) + ";border-radius:" + px(20) + ";background:var(--bg1)}" +
       // a real phone: room for the status bar, and (glass and flat looks) a dark bezel with a thin metallic rim
-      ".phone{padding-top:" + px(96) + "}" + (L === "glass" || L === "flat" ? ".phone{border-color:#14141c;box-shadow:0 0 0 " + px(3) + " #a9adbd,0 0 0 " + px(4.5) + " rgba(255,255,255,.22),0 0 " + px(44) + " " + px(-4) + " var(--edge),0 " + px(28) + " " + px(70) + " rgba(0,0,0,.4)}" : "") + ".phone:before{background:#0a0a10}" +
+      ".phone{padding-top:" + px(96) + "}.phone.r-full{min-height:" + px(tall ? (W === H ? 560 : 700) : 640) + ";align-content:center}.btn{max-width:100%}" + (L === "glass" || L === "flat" ? ".phone{border-color:#14141c;box-shadow:0 0 0 " + px(3) + " #a9adbd,0 0 0 " + px(4.5) + " rgba(255,255,255,.22),0 0 " + px(44) + " " + px(-4) + " var(--edge),0 " + px(28) + " " + px(70) + " rgba(0,0,0,.4)}" : "") + ".phone:before{background:#0a0a10}" +
       ".r-status{position:absolute;top:" + px(20) + ";left:" + px(36) + ";right:" + px(36) + ";height:" + px(32) + ";display:flex;align-items:center;justify-content:space-between;font-size:" + px(24) + ";font-weight:700;opacity:.88;pointer-events:none}" +
       ".r-bat{display:inline-flex;align-items:flex-end;gap:" + px(3) + "}.r-bat b{width:" + px(5) + ";background:currentColor;border-radius:" + px(2) + "}.r-bat i{display:inline-block;width:" + px(34) + ";height:" + px(17) + ";margin-left:" + px(5) + ";border:" + px(2) + " solid currentColor;border-radius:" + px(5) + ";padding:" + px(2) + "}.r-bat i:after{content:'';display:block;width:78%;height:100%;background:currentColor;border-radius:" + px(2) + "}" +
       ".r-mbadge{align-self:flex-start;font-size:" + px(30) + ";padding:" + px(6) + " " + px(22) + "}.r-tile{width:100%;flex:1;min-height:0;margin:" + px(16) + " 0;border-radius:" + px(26) + ";background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--edge) 40%,transparent),transparent 72%)," + "color-mix(in srgb,var(--bg2) 90%,var(--edge) 6%);border:" + px(2) + " solid color-mix(in srgb,var(--edge) 55%,transparent);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:" + px(20) + " " + px(16) + ";text-align:center;position:relative;overflow:hidden}" +
@@ -349,12 +353,18 @@
       sc.node = $(sc.el); sc.hero = $(sc.hero || ".hero", sc.node); if (!sc.node) throw new Error("no element " + sc.el); sc.titleNode = null;
       if (sc.title && sc.title.charAt(0) === "#") sc.titleNode = $(sc.title);
       else if (sc.title) { var tt = sc.titleNode = document.createElement("div"), cut = sc.title.search(/\s*[\u2192\u00b7:|]/), b = document.createElement("b"); tt.className = "r-title"; b.textContent = cut > 0 ? sc.title.slice(0, cut) : sc.title; tt.appendChild(b); if (cut > 0) tt.appendChild(document.createTextNode(sc.title.slice(cut).trim())); layer.titles.appendChild(tt); if (cut <= 0) tt.style.paddingRight = tt.style.paddingLeft; }
-      if (sc.big && sc.hero) { var bs = M * (tall ? 0.42 : 0.4), bp = sc.bigNode = R.prop(sc.big, bs); bp.style.position = "relative"; sc.hero.insertBefore(bp, sc.hero.firstChild); }
-      [].forEach.call(sc.node.querySelectorAll("[data-prop]"), function (c) { var sp = document.createElement("span"); while (c.firstChild) sp.appendChild(c.firstChild); c.appendChild(sp); var pr = R.prop(c.dataset.prop, M * (parseFloat(c.dataset.size) || 0.17)); pr.style.position = "relative"; pr.style.transform = "perspective(900px) rotateY(-18deg) rotateX(8deg)"; c.insertBefore(pr, sp); });
+      if (sc.big) {                    // the large object never goes missing: a scene without a hero gets one
+        if (!sc.hero) { sc.hero = document.createElement("div"); sc.hero.className = "hero"; sc.node.insertBefore(sc.hero, sc.node.firstChild); }
+        var bp = sc.bigNode = R.prop(sc.big, M * (tall ? 0.42 : 0.4)); bp.style.position = "relative"; bp.style.margin = "0 auto"; sc.hero.insertBefore(bp, sc.hero.firstChild);
+        if (tall && sc.node.children.length > 1) sc.hero.classList.add("plain");       // no reflection behind the words below it
+      }
+      [].forEach.call(sc.node.querySelectorAll("[data-prop]"), function (c) { var sp = document.createElement("span"); while (c.firstChild) sp.appendChild(c.firstChild); c.appendChild(sp); var ds = parseFloat(c.dataset.size) || (c === sc.hero && !sp.textContent.trim() ? 0.42 : 0.17), pr = R.prop(c.dataset.prop, ds > 2 ? ds * M / 1080 : M * ds); pr.style.position = "relative"; pr.style.transform = "perspective(900px) rotateY(-18deg) rotateX(8deg)"; c.insertBefore(pr, sp); });
       [].forEach.call(sc.node.querySelectorAll(".phone"), function (ph) {          // status bar of a real phone
         if ($(".r-status", ph)) return; var st = document.createElement("div"); st.className = "r-status";
         st.innerHTML = '<span>9:41</span><span class="r-bat"><b style="height:35%"></b><b style="height:55%"></b><b style="height:78%"></b><i></i></span>'.replace(/height:(\d+)%/g, function (x, n) { return "height:" + (17 * M / 1080 * n / 78).toFixed(1) + "px"; });
         ph.insertBefore(st, ph.firstChild);
+        var alone = ph; while (alone !== sc.node && alone.parentNode.children.length === 1) alone = alone.parentNode;
+        if (alone === sc.node) { ph.classList.add("r-full"); if (sc.hero) sc.hero.classList.add("r-low"); }                       // a phone that is alone in its scene fills the space
       });
       [].forEach.call(sc.node.querySelectorAll(".carousel"), function (c) { if (!$(".dots", c)) { var dd = document.createElement("div"); dd.className = "dots"; for (var q = c.querySelectorAll(".card").length; q--;) dd.appendChild(document.createElement("i")); c.appendChild(dd); } });
       sc.extra = [].slice.call(sc.node.querySelectorAll("[data-fly]"));
@@ -369,11 +379,39 @@
     var rgb = getComputedStyle(layer.back.parentNode).color.match(/[\d.]+/g); light = rgb && (+rgb[0] + +rgb[1] + +rgb[2]) < 380 && !/^color/.test(getComputedStyle(layer.back.parentNode).color);   // dark text = light theme
     words = o.captions === false ? [] : (o.words || D.words || []); makePhrases();
     o.scenes.forEach(function (sc, n) { if (n) { base = 0; R.sound(sc.start, "whoosh"); } });
-    root.render = frame; var end = o.secs || o.scenes[o.scenes.length - 1].end, x;
-    for (x = 0; x < end; x += 0.25) frame(x);                              // a quick dry run: it finds page errors early and collects the sounds
-    root.REEL_SOUNDS = Object.keys(sounds).map(function (k) { return sounds[k]; }).sort(function (a, b) { return a[0] - b[0]; });
-    frame(0);
+    root.render = frame; var end = o.secs || o.scenes[o.scenes.length - 1].end;
+    o.scenes.forEach(function (sc) { sc.texts = [].slice.call(sc.node.querySelectorAll(".btn,.phone .label")); });
+    dryRun(end); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dryRun(end); });      // measured again with the real fonts
   };
+
+  // long button and label texts get a smaller size instead of being cut
+  function fitText(sc) {
+    sc.texts.forEach(function (el) {
+      if (el._fit === el.textContent + el.clientWidth) return; var size, i, low = 36 * M / 1080; if (el._size === undefined) el._size = el.style.fontSize; el.style.fontSize = el._size; el.style.whiteSpace = "";
+      var over = [].filter.call(el.children, function (c) { return c.style.position === "absolute" || c.className === "r-sweep"; }), shown = over.map(function (c) { return c.style.display; }); over.forEach(function (c) { c.style.display = "none"; });      // the cursor and the light are not text
+      size = parseFloat(getComputedStyle(el).fontSize); for (i = 0; i < 14 && size > low && el.scrollWidth > el.clientWidth + 1; i++) el.style.fontSize = (size = Math.max(low, size * 0.94)).toFixed(2) + "px";
+      if (el.scrollWidth > el.clientWidth + 1) el.style.whiteSpace = "normal";      // never smaller than 36: then it takes two lines
+      over.forEach(function (c, q) { c.style.display = shown[q]; }); el._fit = el.textContent + el.clientWidth;
+    });
+  }
+  // parts that are higher or wider than the space between title and captions are made smaller together (measured in the dry run, so the size never jumps)
+  function fitScene(sc) {
+    var cs = getComputedStyle(sc.node), row = cs.flexDirection.indexOf("row") === 0, w = W - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h = H - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), gap = parseFloat(row ? cs.columnGap : cs.rowGap) || 0, a = -gap, b = 0;
+    sc.parts = [].filter.call(sc.node.children, function (e) { var p = getComputedStyle(e); return e.offsetHeight && p.position !== "absolute" && p.position !== "fixed"; });
+    sc.parts.forEach(function (e) { a += gap + (row ? e.offsetWidth : e.offsetHeight); b = Math.max(b, row ? e.offsetHeight : e.offsetWidth); });
+    sc.fit = Math.max(0.5, Math.min(sc.fit || 1, (row ? w : h) * 0.97 / a, (row ? h * 0.97 : w) / b));
+    sc.mid = [parseFloat(cs.paddingLeft) + w / 2, parseFloat(cs.paddingTop) + h / 2];
+  }
+  function dryRun(end) {
+    var x; dry = true; sounds = {}; cfg.scenes.forEach(function (sc) { sc.fit = 1; sc.texts.forEach(function (e) { e._fit = null; }); });
+    for (x = 0; x < end; x += 0.25) frame(x);                              // finds page errors early, measures the scenes and collects the sounds
+    cfg.scenes.forEach(function (sc) {      // a button nobody presses gets the cursor
+      var b = sc.hero && !sc.cursorUsed && $(".btn", sc.hero), d = sc.end - sc.start; if (b && b !== sc.hero) sc.autoCursor = [[b, sc.swapAt !== undefined ? Math.max(0.7, sc.swapAt - 0.15) : Math.max(0.7, d * 0.45), "click"]];
+    });
+    if (cfg.scenes.some(function (sc) { return sc.autoCursor; })) for (x = 0; x < end; x += 0.25) frame(x);
+    dry = false; root.REEL_SOUNDS = Object.keys(sounds).map(function (k) { return sounds[k]; }).sort(function (a, b) { return a[0] - b[0]; });
+    frame(0);
+  }
 
   function frame(t) {
     var n = cfg.scenes.length, end = cfg.secs || cfg.scenes[n - 1].end, cy = H * (tall ? 0.44 : 0.5); now = t;
@@ -414,8 +452,11 @@
       sc.node.style.visibility = on ? "visible" : "hidden"; sc.node.style.zIndex = 10 + i;
       if (sc.titleNode) { var now = (first || u >= 0) && (last || t < sc.end); sc.titleNode.style.visibility = now ? "visible" : "hidden"; if (now) R.move(sc.titleNode, { s: first ? 1 : 0.72 + 0.28 * R.spring(u + 0.05, { mass: 0.6, stiffness: 280, damping: 18 }) }); }
       if (!on) { [sc.hero].concat(sc.extra).forEach(function (el) { if (el) R.move(el, { show: false }); }); return; }
-      base = sc.start; if (sc.bigNode) R.turn(sc.bigNode, t, 24);
+      base = sc.start; scNow = sc; if (sc.bigNode) { if (!sc.hero.contains(sc.bigNode)) sc.hero.insertBefore(sc.bigNode, sc.hero.firstChild); R.turn(sc.bigNode, t, 24); }
       if (sc.draw) sc.draw(u, t, clamp(u / (sc.end - sc.start), 0, 1), sc.end - sc.start);
+      if (sc.autoCursor) R.cursor(sc.hero, u, sc.autoCursor);
+      scNow = null; fitText(sc); if (dry) fitScene(sc);
+      if (sc.fit < 0.995) sc.parts.forEach(function (e) { R.move(e, { s: sc.fit, x: (e.offsetLeft + e.offsetWidth / 2 - sc.mid[0]) * (sc.fit - 1), y: (e.offsetTop + e.offsetHeight / 2 - sc.mid[1]) * (sc.fit - 1) }); });
       [sc.hero].concat(sc.extra).forEach(function (el, q) {
         if (!el) return;
         var late = q ? parseFloat(el.dataset.fly) || 0 : 0;
