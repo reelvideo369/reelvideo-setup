@@ -2,13 +2,24 @@
 """reel.py - all the helper tools for making a narrated video reel, in one file.
 
 Commands (run with the venv Python, for example ~/reel-video/.venv/bin/python ~/reel-video/tools/reel.py <command> ...):
+  voice      every voice line + word times           reel.py voice reel.json          (writes audio/line-N.wav and reel-data.js)
+  sheet      contact sheet of the page               reel.py sheet reel.json          (writes sheet.jpg)
+  make       the whole video from the page           reel.py make reel.json           (run it again until it says VIDEO READY)
+ single steps, only when you need one by itself:
   tts        offline voice-over with Kokoro          reel.py tts "Hello there." out/vo-01.wav --lang en-us --voice am_michael
   bgm        5 original background music tracks      reel.py bgm --seed 6 --out ~/reel-video/output
   capture    frames of an HTML page with render(t)   reel.py capture page.html frames/s1 --start 0 --secs 5 --fps 30 --size 1080x1920
+  words      start and end time of every spoken word  reel.py words audio/lines.json audio/words.json
+  blank      finds frames that show only background   reel.py blank frames --size 1080x1920
   encode     scene frames -> scene MP4s -> one MP4   reel.py encode frames scenes --fps 30
   music-fit  fit a music track to the video length   reel.py music-fit audio/music/bgm.mp3 30 audio/music/music.wav
   loudnorm   two-pass loudness (-15 LUFS)            reel.py loudnorm audio/mix_pre.wav audio/mix_final.wav 30
   check      final checks of the finished MP4        reel.py check out/video.mp4 --secs 30 --size 1080x1920
+reel.json (times in seconds; leave out "say" for a scene without voice, "voice" or "music" for none):
+  {"page": "page.html", "size": "1080x1920", "fps": 30, "out": "out/My_Reel_9x16.mp4",
+   "voice": {"lang": "hi", "name": "hm_omega", "speed": 1, "delay": 0.3}, "music": "sky-runner", "music_under_voice": 14,
+   "scenes": [{"secs": 3.75, "say": "the words of scene 1"}, {"secs": 3.75, "say": "the words of scene 2"}]}
+  music: sky-runner, neon-reboot, replicant-dreams, midnight-blue, focus-mode, or the path of a file.
 "reel.py <command> --help" shows the options of a command. Each command loads only the libraries it needs.
 Licence: MIT (this file and the music it makes); the Kokoro model and voices are Apache-2.0.
 """
@@ -22,6 +33,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+import unicodedata
 import wave
 
 FFMPEG = shutil.which("ffmpeg") or os.path.expanduser("~/.local/bin/ffmpeg")
@@ -614,7 +628,7 @@ def cmd_bgm(argv):
     print("Done.")
 
 
-# ===================================================================== capture (HTML page -> PNG frames)
+# ===================================================================== capture (HTML page -> JPEG or PNG frames)
 def find_chromium(given):
     for c in [given, os.environ.get("CHROME_PATH")] + [shutil.which(n) for n in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")]:
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
@@ -634,13 +648,16 @@ def cmd_capture(argv):
     p.add_argument("--secs", type=float, required=True, help="how many seconds to capture")
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--size", default="1080x1920", help="WIDTHxHEIGHT")
+    p.add_argument("--png", action="store_true", help="save PNG frames (slower, bigger) instead of JPEG")
+    p.add_argument("--quality", type=int, default=95, help="JPEG quality (default 95)")
     p.add_argument("--chromium", help="path of the Chromium or Chrome program")
     a = p.parse_args(argv)
     w, h = (int(x) for x in a.size.lower().split("x"))
     n = int(round(a.secs * a.fps))
     os.makedirs(a.out, exist_ok=True)
-    for f in glob.glob(os.path.join(a.out, "*.png")):
+    for f in glob.glob(os.path.join(a.out, "*.png")) + glob.glob(os.path.join(a.out, "*.jpg")):
         os.remove(f)
+    name, how = ("f%04d.png", {"type": "png"}) if a.png else ("f%04d.jpg", {"type": "jpeg", "quality": a.quality})
     url = a.page if "://" in a.page else "file://" + os.path.abspath(a.page)
     with sync_playwright() as pw:
         b = pw.chromium.launch(executable_path=find_chromium(a.chromium),
@@ -657,12 +674,122 @@ def cmd_capture(argv):
         for i in range(n):
             t = a.start + i / a.fps
             pg.evaluate("async t => { await window.render(t); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }", t)
-            pg.screenshot(path=os.path.join(a.out, "f%04d.png" % (i + 1)), clip={"x": 0, "y": 0, "width": w, "height": h})
+            pg.screenshot(path=os.path.join(a.out, name % (i + 1)), clip={"x": 0, "y": 0, "width": w, "height": h}, **how)
         b.close()
     print("saved %d frames (%gs at %d fps, %dx%d) in %s" % (n, a.secs, a.fps, w, h, a.out))
 
 
+# ===================================================================== words (when is each word spoken?)
+def _weight(word):
+    """How long a word is to say: its letters and digits, without joined-script vowel signs."""
+    return max(1, sum(1 for ch in word if unicodedata.category(ch)[0] in "LN"))
+
+
+def cmd_words(argv):
+    p = argparse.ArgumentParser(prog="reel.py words", description="Start and end time of every spoken word, from the voice files and their text",
+                                epilog='lines.json is a list with one entry per voice line: {"scene": 1, "wav": "audio/line1.wav", "text": "the exact words spoken", "start": 0.3}')
+    p.add_argument("lines"); p.add_argument("out")
+    a = p.parse_args(argv)
+    with open(a.lines, encoding="utf-8") as f:
+        lines = json.load(f)
+    out = word_times(lines)
+    with open(a.out, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+    print("WORDS OK: %s has %d words" % (a.out, len(out)))
+
+
+def word_times(lines):
+    out = []
+    for ln in lines:
+        with wave.open(ln["wav"]) as w:
+            d = w.getnframes() / w.getframerate()
+        words = ln["text"].split()
+        if not words:
+            sys.exit("words: scene %s has no text" % ln["scene"])
+        r = subprocess.run([FFMPEG, "-hide_banner", "-nostdin", "-i", ln["wav"], "-af", "silencedetect=noise=-35dB:d=0.06", "-f", "null", "-"],
+                           capture_output=True, text=True).stderr
+        ss = [float(x) for x in re.findall(r"silence_start: ([\d.]+)", r)]
+        se = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", r)]
+        sil = list(zip(ss, se + [d] * (len(ss) - len(se))))
+        t0 = next((e for s, e in sil if s <= 0.02), 0.0)                       # the speech starts here
+        t1 = next((s for s, e in sil if e >= d - 0.02 and s > t0), d)          # and ends here
+        gaps = [(s + e) / 2 for s, e in sil if t0 < s and e < t1]              # short pauses inside the line
+        weights = [_weight(x) for x in words]
+        t, cuts = t0, [t0]
+        for x in weights[:-1]:
+            t += (t1 - t0) * x / sum(weights)
+            near = [q for q in gaps if abs(q - t) < 0.15 and q > cuts[-1] + 0.08]
+            c = min(near, key=lambda q: abs(q - t)) if near else max(t, cuts[-1] + 0.08)
+            if near:
+                gaps.remove(c)
+            cuts.append(min(c, t1 - 0.08))
+        cuts.append(t1)
+        for i, x in enumerate(words):
+            out.append({"scene": ln["scene"], "word": x, "start": round(ln["start"] + cuts[i], 3), "end": round(ln["start"] + cuts[i + 1], 3)})
+        print("scene %s: %d words, speech %.2f-%.2f s of %.2f s" % (ln["scene"], len(words), t0, t1, d))
+    return out
+
+
+# ===================================================================== blank (frames that show only the background)
+def cmd_blank(argv):
+    p = argparse.ArgumentParser(prog="reel.py blank", description="Find frames whose middle shows only the background (run it after capture, before encode)")
+    p.add_argument("frames", help="the folder with the scene folders s1, s2, ...")
+    p.add_argument("--size", default="1080x1920", help="WIDTHxHEIGHT of the video")
+    p.add_argument("--min", type=float, default=12, help="smallest part of the middle, in %%, that must hold content (default 12)")
+    a = p.parse_args(argv)
+    w, h = (int(x) for x in a.size.lower().split("x"))
+    sys.exit(1 if blank_frames(a.frames, w, h, a.min) else 0)
+
+
+def blank_frames(path, w, h, least):
+    import numpy as np
+    k = 216.0 / min(w, h)
+    W, H = int(round(w * k)), int(round(h * k))
+    top, bottom, left, right = (.27, .61, .05, .88) if h > w else (.24, .78, .14, .86)      # inside the large frame, never on its border
+    dirs = scene_dirs(path)
+    if not dirs:
+        sys.exit("blank: no scene folders (s1, s2, ...) in %s" % path)
+    bad = total = 0
+    for d in dirs:
+        ext, files = frame_files(d)
+        if not files:
+            print("%s has no frames" % d); bad += 1
+            continue
+        raw = subprocess.run([FFMPEG, "-v", "error", "-nostdin", "-pattern_type", "glob", "-i", os.path.join(d, "*" + ext),
+                              "-vf", "scale=%d:%d:flags=area,format=gray" % (W, H), "-f", "rawvideo", "-"], capture_output=True).stdout
+        F = np.frombuffer(raw, np.uint8).reshape(-1, H, W).astype(int)
+        Z = F[:, int(H * top):int(H * bottom), int(W * left):int(W * right)]
+        E = np.zeros(Z.shape, bool)
+        E[:, :, 1:] |= abs(np.diff(Z, axis=2)) > 28
+        E[:, 1:] |= abs(np.diff(Z, axis=1)) > 28
+        first, last = E.argmax(2), Z.shape[2] - E[:, :, ::-1].argmax(2)
+        span = last - first
+        cut = abs(Z[:, :, 0] - Z[:, :, -1]) > 28                               # an object that leaves the zone on one side
+        span = np.where(cut, np.maximum(span, np.minimum(Z.shape[2] - first, last)), span)
+        filled = np.where(E.any(2), span, 0).sum(1) * 100.0 / Z[0].size
+        b = [i + 1 for i in range(len(F)) if filled[i] < least]
+        total += len(F)
+        bad += len(b) + abs(len(F) - len(files))
+        if b:
+            print("BLANK in %s: %d frames, from f%04d to f%04d: %s" % (d, len(b), b[0], b[-1], b[:20]))
+    print("BLANK FOUND: fix these scenes" if bad else "NO BLANK: %d frames checked" % total)
+    return bad
+
+
 # ===================================================================== encode (frames -> MP4)
+def scene_dirs(path):
+    """The scene folders s1, s2, ... in number order."""
+    return sorted((d for d in glob.glob(os.path.join(path, "s*")) if re.fullmatch(r"s\d+", os.path.basename(d))),
+                  key=lambda d: int(os.path.basename(d)[1:]))
+
+
+def frame_files(d):
+    """The frame files of a scene folder: JPEG if there are any, otherwise PNG."""
+    for ext in (".jpg", ".png"):
+        files = sorted(glob.glob(os.path.join(d, "*" + ext)))
+        if files:
+            return ext, files
+    return ".jpg", []
 
 
 def frames_of(path):
@@ -677,27 +804,26 @@ def cmd_encode(argv):
     p.add_argument("--fps", type=int, default=30)
     p.add_argument("--crf", type=int, default=17)
     a = p.parse_args(argv)
-    dirs = sorted((d for d in glob.glob(os.path.join(a.frames, "s*")) if re.fullmatch(r"s\d+", os.path.basename(d))),
-                  key=lambda d: int(os.path.basename(d)[1:]))
+    dirs = scene_dirs(a.frames)
     if not dirs:
         sys.exit("encode: no scene folders (s1, s2, ...) in %s" % a.frames)
     os.makedirs(a.scenes, exist_ok=True)
     parts, total = [], 0
     for d in dirs:
         k = int(os.path.basename(d)[1:])
-        pngs = sorted(glob.glob(os.path.join(d, "*.png")))
+        ext, files = frame_files(d)
         out = os.path.join(a.scenes, "scene-%02d.mp4" % k)
-        if not pngs:
-            sys.exit("scene %d failed: %s has no PNG frames" % (k, d))
+        if not files:
+            sys.exit("scene %d failed: %s has no frames" % (k, d))
         r = subprocess.run([FFMPEG, "-y", "-v", "error", "-nostdin", "-framerate", str(a.fps), "-pattern_type", "glob",
-                            "-i", os.path.join(d, "*.png"), "-vf", "setsar=1", "-c:v", "libx264", "-preset", "veryfast",
+                            "-i", os.path.join(d, "*" + ext), "-vf", "scale=out_color_matrix=bt709:out_range=tv,setsar=1", "-c:v", "libx264", "-preset", "veryfast",
                             "-crf", str(a.crf), "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
                             "-color_trc", "bt709", "-r", str(a.fps), out])
         if r.returncode:
             sys.exit("scene %d failed: FFmpeg could not encode %s" % (k, d))
         n = frames_of(out)
-        if n != len(pngs):
-            sys.exit("scene %d failed: %d frames in, %d frames out" % (k, len(pngs), n))
+        if n != len(files):
+            sys.exit("scene %d failed: %d frames in, %d frames out" % (k, len(files), n))
         print("scene %02d: %d frames (%.2f s)" % (k, n, n / a.fps))
         parts.append(out); total += n
     lst = os.path.join(a.scenes, "list.txt")
@@ -837,8 +963,331 @@ def cmd_check(argv):
     sys.exit(1 if fails else 0)
 
 
+# ===================================================================== the whole video from reel.json: voice, sheet, make
+TRACKS = {"sky-runner": "1_Sky_Runner_anime_pop", "neon-reboot": "2_Neon_Reboot_melodic_phonk", "replicant-dreams": "3_Replicant_Dreams_synthwave",
+          "midnight-blue": "4_Midnight_Blue_lofi_chill", "focus-mode": "5_Focus_Mode_cinematic"}
+
+
+def load_reel(path):
+    with open(path, encoding="utf-8") as f:
+        r = json.load(f)
+    if not r.get("scenes"):
+        sys.exit("%s has no scenes" % path)
+    r["w"], r["h"] = (int(x) for x in r.get("size", "1080x1920").lower().split("x"))
+    r["fps"] = int(r.get("fps", 30))
+    t, secs = 0, 0.0
+    for i, sc in enumerate(r["scenes"], 1):
+        secs += float(sc["secs"])
+        sc["n"], sc["start"] = i, t / float(r["fps"])
+        sc["frames"] = int(math.floor(secs * r["fps"] + 0.5 + 1e-6)) - t              # whole frames that always add up to the full length
+        t += sc["frames"]
+    r["total"], r["length"] = t, t / float(r["fps"])
+    r["delay"] = float((r.get("voice") or {}).get("delay", 0.3))
+    return r
+
+
+def voice_lines(r):
+    return [{"scene": sc["n"], "wav": "audio/line-%02d.wav" % sc["n"], "text": sc["say"], "start": sc["start"] + r["delay"], "sc": sc}
+            for sc in r["scenes"] if r.get("voice") and (sc.get("say") or "").strip()]
+
+
+def cmd_voice(argv):
+    p = argparse.ArgumentParser(prog="reel.py voice", description="Make every voice line of reel.json, check that each fits its scene, and time every word")
+    p.add_argument("reel"); p.add_argument("--model-dir", help="folder with %s and %s" % (MODEL, VOICES))
+    a = p.parse_args(argv)
+    r = load_reel(a.reel)
+    lines, v, long_ = voice_lines(r), r.get("voice") or {}, 0
+    os.makedirs("audio", exist_ok=True)
+    if lines:
+        import soundfile as sf
+        from kokoro_onnx import Kokoro
+        lang = LANGS.get(str(v.get("lang", "en-us")).lower(), v.get("lang"))
+        name = v.get("name") or DEFAULT_VOICE.get(lang, "af_heart")
+        k = None
+        for ln in lines:
+            tag = json.dumps([ln["text"], lang, name, v.get("speed", 1)], ensure_ascii=False)
+            mark = ln["wav"] + ".txt"
+            if not (os.path.isfile(ln["wav"]) and os.path.isfile(mark) and open(mark, encoding="utf-8").read() == tag):
+                k = k or Kokoro(_tts_find(MODEL, a.model_dir), _tts_find(VOICES, a.model_dir))
+                if name not in k.get_voices():
+                    sys.exit("Unknown voice %s. See: reel.py tts --list-voices --lang %s" % (name, lang))
+                samples, sr = k.create(ln["text"].strip(), voice=name, speed=float(v.get("speed", 1)), lang=lang)
+                sf.write(ln["wav"], samples, sr)
+                with open(mark, "w", encoding="utf-8") as f:
+                    f.write(tag)
+            with wave.open(ln["wav"]) as w:
+                d = w.getnframes() / float(w.getframerate())
+            room = ln["sc"]["frames"] / float(r["fps"]) - r["delay"]
+            if d > room + 0.05:
+                long_ += 1
+                print("TOO LONG  scene %d: %.2f s, but only %.2f s fit. Shorten the line." % (ln["scene"], d, room))
+    words = word_times(lines) if lines else []
+    data = {"width": r["w"], "height": r["h"], "fps": r["fps"], "secs": r["length"],
+            "scenes": [{"start": round(sc["start"], 4), "end": round(sc["start"] + sc["frames"] / float(r["fps"]), 4)} for sc in r["scenes"]], "words": words}
+    with open("reel-data.js", "w", encoding="utf-8") as f:
+        f.write("window.REEL = " + json.dumps(data, ensure_ascii=False) + ";\n")
+    if long_:
+        sys.exit("%d line(s) are too long: change them in %s and run this again" % (long_, a.reel))
+    print("VOICE OK: %d lines, %d words, video %.2f s. The page can load reel-data.js (window.REEL)." % (len(lines), len(words), r["length"]))
+
+
+def _open_page(pw, r, chromium):
+    b = pw.chromium.launch(executable_path=find_chromium(chromium),
+                           args=["--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--force-color-profile=srgb", "--allow-file-access-from-files"])
+    pg = b.new_page(viewport={"width": r["w"], "height": r["h"]}, device_scale_factor=1)
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.goto("file://" + os.path.abspath(r["page"]), wait_until="load")
+    pg.evaluate("""async () => { if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        await Promise.all([...document.images].map(i => i.decode().catch(() => null))); }""")
+    if errors or not pg.evaluate("typeof window.render === 'function'"):
+        b.close()
+        raise RuntimeError("the page does not work: %s" % ("; ".join(errors) or "it has no window.render(t) function"))
+    return b, pg, errors
+
+
+SHOW = "async t => { await window.render(t); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }"
+
+
+def cmd_sheet(argv):
+    p = argparse.ArgumentParser(prog="reel.py sheet", description="Contact sheet: the first, middle and last frame of every scene and every scene change")
+    p.add_argument("reel"); p.add_argument("--out", default="sheet.jpg"); p.add_argument("--chromium")
+    a = p.parse_args(argv)
+    from playwright.sync_api import sync_playwright
+    from PIL import Image, ImageDraw
+    r = load_reel(a.reel); w, h, fps = r["w"], r["h"], float(r["fps"])
+    shots = []
+    for sc in r["scenes"]:
+        n = sc["frames"]
+        for name, i in (("change" if sc["n"] > 1 else "first", 0), ("+0.4 s", min(n - 1, int(0.4 * fps))), ("middle", n // 2), ("last", n - 1)):
+            shots.append((sc["n"], name, sc["start"] + i / fps))
+    tw = 200 if h > w else 330
+    th = int(tw * h / float(w)); cols = 8 if h > w else 4
+    sheet = Image.new("RGB", (cols * (tw + 8), ((len(shots) + cols - 1) // cols) * (th + 26)), "#222")
+    dr = ImageDraw.Draw(sheet)
+    with sync_playwright() as pw, tempfile.TemporaryDirectory() as d:
+        try:
+            b, pg, errors = _open_page(pw, r, a.chromium)
+            for i, (n, name, t) in enumerate(shots):
+                pg.evaluate(SHOW, t)
+                f = os.path.join(d, "s.jpg"); pg.screenshot(path=f, type="jpeg", quality=90)
+                x, y = (i % cols) * (tw + 8), (i // cols) * (th + 26)
+                sheet.paste(Image.open(f).resize((tw, th)), (x, y + 20))
+                dr.text((x + 3, y + 4), "scene %d  %s  %.2f s" % (n, name, t), fill="white")
+                if h > w:                                              # the 4:5 crop of the feed
+                    cut = int((h - w * 1.25) / 2 * th / h)
+                    for yy in (y + 20 + cut, y + 20 + th - cut):
+                        dr.line((x, yy, x + tw, yy), fill="#ff3355")
+            if errors:
+                raise RuntimeError("; ".join(errors))
+            b.close()
+        except RuntimeError as e:
+            sys.exit("sheet: %s" % e)
+    sheet.save(a.out, quality=88)
+    print("saved %s (%d frames). Look at it and fix the page before reel.py make." % (a.out, len(shots)))
+
+
+def _sounds(r, path):
+    """The sound effects as one stereo track: whoosh, click, chime, pop and tick, all made in code."""
+    import numpy as np
+    sr = 48000
+    out = np.zeros((int(r["length"] * sr) + sr, 2))
+    rng = np.random.default_rng(3)
+    for t, kind in r["sounds"]:
+        if kind == "whoosh":
+            n = int(0.6 * sr); x = np.arange(n) / sr
+            noise = rng.standard_normal(n); lo = np.zeros(n); y = 0.0
+            cut = 0.02 + 0.16 * np.sin(np.pi * x / 0.6) ** 2
+            for i in range(n):
+                y += cut[i] * (noise[i] - y); lo[i] = y
+            sig = lo * np.sin(np.pi * x / 0.6) ** 2 * 0.5; t -= 0.3
+        elif kind == "click":
+            n = int(0.05 * sr); x = np.arange(n) / sr
+            sig = (np.sin(2 * np.pi * 2300 * x) * 0.5 + rng.standard_normal(n) * 0.25) * np.exp(-x * 160) * 0.5
+        elif kind == "chime":
+            n = int(0.9 * sr); x = np.arange(n) / sr
+            sig = sum(np.sin(2 * np.pi * f * x) * g for f, g in ((1318.5, .5), (1975.5, .35), (2637, .2))) * np.exp(-x * 5.5) * np.minimum(1, x * 400) * 0.22
+        elif kind == "tick":
+            n = int(0.025 * sr); x = np.arange(n) / sr
+            sig = np.sin(2 * np.pi * 3100 * x) * np.exp(-x * 260) * 0.2
+        else:                                                          # pop
+            n = int(0.12 * sr); x = np.arange(n) / sr
+            sig = np.sin(2 * np.pi * (420 * x + 1500 * x * x)) * np.exp(-x * 32) * 0.4
+        i = max(0, int(t * sr)); sig = sig[:len(out) - i]
+        out[i:i + len(sig)] += sig[:, None]
+    out = np.clip(out[:int(r["length"] * sr)], -1, 1)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(sr); w.writeframes((out * 32767).astype("<i2").tobytes())
+
+
+def _lufs(path):
+    e = subprocess.run([FFMPEG, "-hide_banner", "-nostdin", "-i", path, "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr
+    m = re.findall(r"I:\s+(-?[\d.]+) LUFS", e)
+    return float(m[-1]) if m else -70.0
+
+
+def make_sound(r):
+    """Voice + music (lower, and ducked while the voice speaks) + sound effects -> audio/mix_final.wav at -15 LUFS."""
+    os.makedirs("audio/music", exist_ok=True)
+    L, lines, ins, filt, mix = r["length"], voice_lines(r), [], [], []
+    if lines:
+        vi, vf = [], []
+        for i, ln in enumerate(lines):
+            vi += ["-i", ln["wav"]]
+            vf.append("[%d:a]aresample=48000,aformat=channel_layouts=stereo,adelay=%d:all=1[v%d]" % (i, round(ln["start"] * 1000), i))
+        vf.append("%samix=inputs=%d:normalize=0,apad,atrim=0:%g[o]" % ("".join("[v%d]" % i for i in range(len(lines))), len(lines), L))
+        subprocess.run([FFMPEG, "-y", "-v", "error", "-nostdin"] + vi + ["-filter_complex", ";".join(vf), "-map", "[o]", "audio/voice.wav"], check=True)
+    music = r.get("music")
+    if music:
+        src = os.path.join("output", TRACKS[music] + ".mp3") if music in TRACKS else music
+        if music in TRACKS and not os.path.isfile(src):
+            cmd_bgm(["--seed", "6", "--out", "output"])
+        cmd_music_fit([src, "%g" % L, "audio/music/music.wav"])
+    if lines:
+        ins += ["-i", "audio/voice.wav"]
+    if music:
+        ins += ["-i", "audio/music/music.wav"]
+        under = float(r.get("music_under_voice", 14))
+        gain = (_lufs("audio/voice.wav") - under - _lufs("audio/music/music.wav")) if lines else 0
+        if lines:
+            filt += ["[0:a]asplit[v][key]", "[1:a]volume=%.2fdB[m0]" % gain, "[m0][key]sidechaincompress=threshold=0.03:ratio=2.5:attack=30:release=350[m]"]
+            mix += ["[v]", "[m]"]
+        else:
+            mix.append("[0:a]")
+    elif lines:
+        mix.append("[0:a]")
+    if r["sounds"]:
+        _sounds(r, "audio/sfx.wav")
+        ins += ["-i", "audio/sfx.wav"]
+        k = len(ins) // 2 - 1
+        level = (_lufs("audio/voice.wav") + 15) if lines else 0                 # effects follow the level of the voice
+        filt.append("[%d:a]volume=%.2fdB[fx]" % (k, level - 7)); mix.append("[fx]")
+    if not mix:
+        return None
+    filt.append("%samix=inputs=%d:normalize=0,atrim=0:%g[o]" % ("".join(mix), len(mix), L))
+    subprocess.run([FFMPEG, "-y", "-v", "error", "-nostdin"] + ins + ["-filter_complex", ";".join(filt), "-map", "[o]", "-ar", "48000", "audio/mix_pre.wav"], check=True)
+    cmd_loudnorm(["audio/mix_pre.wav", "audio/mix_final.wav", "%g" % L])
+    return "audio/mix_final.wav"
+
+
+def cmd_make(argv):
+    p = argparse.ArgumentParser(prog="reel.py make", description="Capture, blank check, encode, sound, final MP4 and checks. If the time runs out it stops cleanly: run the same command again and it goes on.")
+    p.add_argument("reel"); p.add_argument("--redo", default="", help="scenes to capture again after a change that touches only them, for example 2,5; their neighbours are included (without it, a changed page captures everything again)")
+    p.add_argument("--budget", type=float, default=100, help="seconds to work before it stops cleanly (default 100)")
+    p.add_argument("--jobs", type=int, default=min(3, os.cpu_count() or 1)); p.add_argument("--chromium")
+    a = p.parse_args(argv)
+    t0 = time.time()
+    r = load_reel(a.reel)
+    page = os.path.abspath(r["page"])
+    srcs = [page] + [f for f in (os.path.join(HERE, "reel.js"), os.path.join(os.path.dirname(page), "reel-data.js")) if os.path.isfile(f)]
+    redo = {int(x) for x in re.findall(r"\d+", a.redo)}
+    redo |= {n + d for n in redo for d in (-1, 1)}                          # the card of a scene is also seen at the end and start of its neighbours
+    stamp = max(os.path.getmtime(f) for f in srcs)
+
+    def pause(what):
+        print("NOT DONE YET: %s. Run the same command again%s, it goes on from here." % (what, " (without --redo)" if redo else ""))
+        sys.exit(3)
+
+    # 1. frames
+    todo = []
+    for sc in r["scenes"]:
+        d = os.path.join("frames", "s%d" % sc["n"]); os.makedirs(d, exist_ok=True)
+        mark, tag = os.path.join(d, "job.json"), {"start": round(sc["start"], 4), "frames": sc["frames"], "size": [r["w"], r["h"]], "fps": r["fps"]}
+        old = {}
+        if os.path.isfile(mark):
+            with open(mark) as f:
+                old = json.load(f)
+        fresh = {k: old.get(k) for k in tag} == tag and (old.get("stamp") == stamp or (redo and sc["n"] not in redo))
+        if not fresh or sc["n"] in redo:
+            for f in glob.glob(os.path.join(d, "f*.*")):
+                os.remove(f)
+        with open(mark, "w") as f:
+            json.dump(dict(tag, stamp=stamp), f)
+        have = 0
+        while have < sc["frames"] and os.path.isfile(os.path.join(d, "f%04d.jpg" % (have + 1))):
+            have += 1
+        for f in glob.glob(os.path.join(d, "f*.*")):                    # nothing extra, no half-written last frame
+            i = int(re.findall(r"\d+", os.path.basename(f))[0])
+            if i > have or (i == have and have < sc["frames"]):
+                os.remove(f)
+        have = have if have == sc["frames"] else max(0, have - 1)
+        half = 60
+        todo += [(sc, d, i, min(i + half, sc["frames"])) for i in range(have, sc["frames"], half)]
+    sounds_file = os.path.join("frames", "sounds.json")
+    if todo:
+        from playwright.sync_api import sync_playwright
+        todo.sort(key=lambda x: (x[0]["n"], x[2]))
+        lock, fail, stop, done = threading.Lock(), [], [False], [0]
+
+        def work():
+            try:
+                with sync_playwright() as pw:
+                    b, pg, errors = _open_page(pw, r, a.chromium)
+                    with lock:
+                        with open(sounds_file, "w") as f:
+                            json.dump(pg.evaluate("window.REEL_SOUNDS || []"), f)
+                    while not fail and not stop[0]:
+                        with lock:
+                            if not todo:
+                                break
+                            sc, d, i0, i1 = todo.pop(0)
+                        for i in range(i0, i1):
+                            if time.time() - t0 > a.budget:
+                                stop[0] = True
+                                break
+                            pg.evaluate(SHOW, sc["start"] + i / float(r["fps"]))
+                            pg.screenshot(path=os.path.join(d, "f%04d.jpg" % (i + 1)), type="jpeg", quality=95)
+                            if errors:
+                                raise RuntimeError("scene %d, frame %d: %s" % (sc["n"], i + 1, errors[0]))
+                            done[0] += 1
+                    b.close()
+            except Exception as e:                                       # noqa: a thread must report, not die silently
+                fail.append(str(e))
+
+        th = [threading.Thread(target=work) for _ in range(max(1, a.jobs))]
+        [x.start() for x in th]; [x.join() for x in th]
+        if fail:
+            sys.exit("make: %s" % fail[0])
+        got = sum(len(glob.glob("frames/s%d/f*.jpg" % sc["n"])) for sc in r["scenes"])
+        print("frames: %d of %d (%d new)" % (got, r["total"], done[0]))
+        if stop[0]:
+            pause("%d of %d frames" % (got, r["total"]))
+    for d in glob.glob("frames/s*"):                                      # scenes of an older, longer version
+        if re.fullmatch(r"s\d+", os.path.basename(d)) and int(os.path.basename(d)[1:]) > len(r["scenes"]):
+            shutil.rmtree(d)
+    if time.time() - t0 > a.budget * 0.6:
+        pause("all frames are ready")
+    # 2. blank check
+    if blank_frames("frames", r["w"], r["h"], 12):
+        sys.exit("make: fix the scene changes of these scenes in the page, then run it again with --redo and the scene numbers")
+    # 3. picture, sound, final file
+    cmd_encode(["frames", "scenes", "--fps", str(r["fps"])])
+    if time.time() - t0 > a.budget * 0.75:
+        pause("the picture is ready")
+    r["sounds"] = []
+    if os.path.isfile(sounds_file) and r.get("sounds_on", True):
+        with open(sounds_file) as f:
+            r["sounds"] = [(float(t), k) for t, k in json.load(f) if 0 <= float(t) < r["length"]]
+    snd = make_sound(r)
+    out = r["out"]; os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    for crf in (21, 23, 25):
+        subprocess.run([FFMPEG, "-y", "-v", "error", "-nostdin", "-i", "scenes/video.mp4"] + (["-i", snd] if snd else []) +
+                       ["-map", "0:v:0"] + (["-map", "1:a:0", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"] if snd else []) +
+                       ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-maxrate", "10M", "-bufsize", "20M", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
+                        "-color_primaries", "bt709", "-color_trc", "bt709", "-t", "%g" % r["length"], "-movflags", "+faststart", out], check=True)
+        mb = os.path.getsize(out) / 1e6
+        if mb <= max(6, r["length"] * 1.4):
+            break
+    try:
+        cmd_check([out, "--secs", "%g" % r["length"], "--size", "%dx%d" % (r["w"], r["h"]), "--fps", str(r["fps"])] + ([] if snd else ["--no-audio"]))
+    except SystemExit as e:
+        if e.code:
+            raise
+    print("VIDEO READY: %s (%.1f MB, %.2f s)" % (out, mb, r["length"]))
+
+
 # ===================================================================== command line
-COMMANDS = {"tts": cmd_tts, "bgm": cmd_bgm, "capture": cmd_capture, "encode": cmd_encode,
+COMMANDS = {"voice": cmd_voice, "sheet": cmd_sheet, "make": cmd_make, "tts": cmd_tts, "bgm": cmd_bgm, "capture": cmd_capture, "words": cmd_words, "blank": cmd_blank, "encode": cmd_encode,
             "music-fit": cmd_music_fit, "loudnorm": cmd_loudnorm, "check": cmd_check}
 
 

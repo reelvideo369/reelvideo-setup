@@ -4,7 +4,7 @@ A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, an HTML
 
 ## Install
 
-This repo has no installer to run. It holds one helper script, reel.py, with 7 commands (tts, bgm, capture, encode, music-fit, loudnorm, check); read it before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first, with one exception: fonts.tgz in step 4 is the main source of the fonts and is always used. The other files in the v3 release are only a backup for a source that cannot be reached. Check the SHA-256 of every release file (table at the end) before use. Keep any tool that is already installed and working.
+This repo has no installer to run. It holds two helper files: reel.py (voice, contact sheet, whole video, and the single steps) and reel.js (ready-made motion, captions and screen parts for the HTML page). Read both before use. "Install this" means: set up the tools below in the folder ~/reel-video. Use the official sources first, with one exception: fonts.tgz in step 4 is the main source of the fonts and is always used. The other files in the v3 release are only a backup for a source that cannot be reached. Check the SHA-256 of every release file (table at the end) before use. Keep any tool that is already installed and working.
 
 1. Tools: Node.js 22 (https://nodejs.org/; only needed if fonts.tgz in step 4 cannot be reached), FFmpeg, a Chromium browser, and the Noto fonts (Ubuntu package fonts-noto-core; run `apt-get update` first if the package is not found).
 
@@ -42,7 +42,7 @@ This repo has no installer to run. It holds one helper script, reel.py, with 7 c
 
    Frames are captured with Python Playwright (installed in step 2). Never download a Playwright browser: launch the Chromium from step 1 with executable_path, for example `p.chromium.launch(executable_path="<path to chromium>", args=["--no-sandbox"])`.
 
-5. Helper script: copy reel.py from this repo into ~/reel-video/tools, and link the 2 Kokoro files next to it:
+5. Helper files: copy reel.py and reel.js from this repo into ~/reel-video/tools, and link the 2 Kokoro files next to it:
 
    ```
    ln -sf ~/reel-video/kokoro/kokoro-v1.0.int8.onnx ~/reel-video/kokoro/voices-v1.0.bin ~/reel-video/tools/
@@ -51,28 +51,42 @@ This repo has no installer to run. It holds one helper script, reel.py, with 7 c
    Examples (run with the venv Python, for example `~/reel-video/.venv/bin/python ~/reel-video/tools/reel.py <command> ...`):
 
    ```
+   reel.py voice reel.json        # every voice line, checked against its scene, and the time of every word -> reel-data.js
+   reel.py sheet reel.json        # contact sheet of page.html -> sheet.jpg
+   reel.py make reel.json         # frames, blank-frame check, music, sound effects, loudness, MP4 and final checks
+   ```
+
+   reel.json is the plan of one video; `reel.py --help` shows its format. reel.py make stops cleanly before a time limit with "NOT DONE YET": run the same command again until it says "VIDEO READY". After a change to one scene, add `--redo 3` (the scene number).
+
+   page.html loads reel-data.js and tools/reel.js and calls Reel.start. The guide is at the top of reel.js. reel.js loads the fonts of step 4 by itself.
+
+   Single steps, only when one is needed by itself:
+
+   ```
    reel.py tts "Hello there." out/vo-01.wav --lang en-us --voice am_michael
    reel.py bgm --seed 6 --out ~/reel-video/output
    reel.py capture page.html frames/s1 --start 0 --secs 5 --fps 30 --size 1080x1920
+   reel.py words audio/lines.json audio/words.json
+   reel.py blank frames --size 1080x1920
    reel.py encode frames scenes --fps 30
    reel.py music-fit audio/music/bgm.mp3 30 audio/music/music.wav
    reel.py loudnorm audio/mix_pre.wav audio/mix_final.wav 30
    reel.py check out/video.mp4 --secs 30 --size 1080x1920
    ```
 
-   Warning: reel.py capture first deletes every .png file already in its output folder (frames/s1 above). Give each capture its own folder that holds nothing else.
+   Warning: reel.py capture first deletes every .jpg and .png file already in its output folder (frames/s1 above). Give each capture its own folder that holds nothing else. It saves JPEG frames (quality 95); add --png for PNG.
 
    `reel.py <command> --help` shows the options of a command.
 
    reel.py tts makes the voice-over with Kokoro (--list-voices shows the voices; --lang hi for Hindi). reel.py bgm makes 5 original background music tracks from code (it needs numpy, scipy and FFmpeg).
 
-6. Test: reel.py tts for one short line; reel.py capture for 3 frames of a small HTML page with a render(t) function; reel.py encode to join them; then reel.py check on the test MP4 (add --no-audio if it has no sound). Then report each tool, its version and its source.
+6. Test: in an empty folder ~/reel-video/test, write a reel.json with 2 scenes of 2 seconds ("music": null, one short line in each scene) and a small page.html with Reel.start and 2 scenes (`../tools/reel.js`). Run from that folder: reel.py voice reel.json, reel.py sheet reel.json, then reel.py make reel.json until it says VIDEO READY. Look at sheet.jpg. Then delete the test folder and report each tool, its version and its source.
 
 Notes: The Kokoro files in step 3 are the kokoro-onnx project's own files; kokoro-v1.0.int8.onnx and voices-v1.0.bin in this release are different builds of the same model and voices.
 
 ## Encoding the frames
 
-Join the PNG frames of each scene into an MP4 in one encode, ready for phones and social sites:
+reel.py make and reel.py encode do this. By hand, for numbered PNG frames of one scene:
 
 ```
 ffmpeg -framerate 30 -i frames/%05d.png -i voice.wav -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -c:v libx264 -preset fast -crf 18 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -c:a aac -b:a 192k -shortest -movflags +faststart scene.mp4
