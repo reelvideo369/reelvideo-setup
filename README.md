@@ -86,10 +86,10 @@ Notes: The Kokoro files in step 3 are the kokoro-onnx project's own files; kokor
 
 ## Encoding the frames
 
-reel.py make and reel.py encode do this. By hand, for numbered PNG frames of one scene:
+reel.py make and reel.py encode do this. By hand, for the numbered frames of one scene (f0001.jpg, f0002.jpg, ...; with --png use f%04d.png):
 
 ```
-ffmpeg -framerate 30 -i frames/%05d.png -i voice.wav -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -c:v libx264 -preset fast -crf 18 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -c:a aac -b:a 192k -shortest -movflags +faststart scene.mp4
+ffmpeg -framerate 30 -i frames/f%04d.jpg -i voice.wav -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -c:v libx264 -preset fast -crf 18 -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -c:a aac -b:a 192k -shortest -movflags +faststart scene.mp4
 ```
 
 ## Files in the v3 release (backup, except fonts.tgz)
