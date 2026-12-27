@@ -16,8 +16,8 @@
  *         Reel.type("#f2", u, 0.4, "mysite.com"); Reel.cursor(this.hero, u, [["#f2", 0.3], ["#b2", 1.7, "click"]]); Reel.swap("#b2", u, 1.9, "Generated \u2713"); } },
  *     { el: "#s3", title: "IDEA \u2192 PUBLISH", draw(u, t, p, secs) { Reel.carousel("#c3", Reel.step(u, 3, secs / 3)); } } ] }); </script>
  *
- * DONE FOR YOU in every scene: the hero flies in from depth, floats and flies out, and the next one arrives before it leaves (no blank screen); one large 3D object crosses
- *   at every scene change; 5 flying 3D objects, grid floor, particles, reflections, parallax; brand or logo, title pill, footer and progress line in the safe area;
+ * DONE FOR YOU in every scene: the hero flies in from depth, floats and flies out, and the next one arrives before it leaves (no blank screen); one large 3D object flies
+ *   past at every scene change; more flying 3D objects around the frame, never inside it; grid floor, particles, reflections, parallax; brand or logo, title pill, footer and progress line in the safe area;
  *   word-by-word captions from reel-data.js; a whoosh at every change, a click, chime or pop from cursor(), swap() and confetti().
  *
  * Reel.start options: brand (text) or logo (image path); footer; look: "glass" | "flat" | "clay" | "comic"; captions: false to hide; keywords: ["words that get the selection box"];
@@ -45,7 +45,7 @@
   if (HOME.indexOf("http") !== 0) ["Inter", "Noto Sans Devanagari"].forEach(loadFont);
   var R = {}, W = 1080, H = 1920, M = 1080, tall = true, cfg = null, layer = {}, flyers = [], crossers = [], dust = [];
   var light = false, sounds = {}, now = 0, base = 0, confettiBits = [], words = [], phrases = [], capBox = null, scNow = null, dry = true;
-  var LEAD = 0.34, OUT = 0.42;          // the next hero starts LEAD seconds before the cut; the old one needs OUT seconds to leave
+  var LEAD = 0.34, OUT = 0.42, GO = 0.3;          // the next hero starts LEAD seconds before the cut; the old one needs OUT seconds to leave
 
   /* ---------------------------------------------------------------- maths */
   var clamp = R.clamp = function (x, a, b) { return x < a ? a : x > b ? b : x; };
@@ -235,6 +235,7 @@
       if (d > -0.08 && d < 0.14) $(s[0]).style.scale = (1 - 0.05 * Math.sin(Math.PI * (d + 0.08) / 0.22)).toFixed(4); else if (!$(s[0])._txt) $(s[0]).style.scale = "1";
       R.zoom(hero, u, s[1] - 0.25, 0.05);
     });
+    c.style.visibility = stops.length && u < stops[0][1] - 0.65 ? "hidden" : "inherit";      // it appears when it starts to move
     c.style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) scale(" + dip.toFixed(3) + ")";
   };
   R.confetti = function (u, at) {
@@ -331,9 +332,15 @@
     for (var i = 0; i < 46; i++) { var s = 2 + R.rand(i + 5) * 4; dust.push(div("left:0;top:0;width:" + s + "px;height:" + s + "px;border-radius:50%;background:var(--dust)", back)); }
     if (cfg.grid === false) floor.style.display = "none";
     layer.fly = div("inset:0;z-index:2", stage);
+    if (box && W === H) layer.fly.style.display = "none";      // a square video has no room outside the frame
+    if (box) {      // flying objects never show inside the large frame: their layers have a hole in its shape, so they pass around or behind it
+      var x1 = box[0] * q - 2, y1 = box[1] * q - 2, x2 = box[2] * q + 2, y2 = box[3] * q + 2, rr = (L === "comic" ? 26 : 56) * q, arc = "A" + rr + " " + rr + " 0 0 1 ";
+      layer.hole = 'path(evenodd,"M0 0H' + W + "V" + H + "H0ZM" + (x1 + rr) + " " + y1 + "H" + (x2 - rr) + arc + x2 + " " + (y1 + rr) + "V" + (y2 - rr) + arc + (x2 - rr) + " " + y2 + "H" + (x1 + rr) + arc + x1 + " " + (y2 - rr) + "V" + (y1 + rr) + arc + (x1 + rr) + " " + y1 + 'Z")';
+      layer.fly.style.clipPath = layer.hole;
+    }
     if (box) { layer.frame = document.createElement("div"); layer.frame.className = "r-box"; layer.frame.innerHTML = "<s></s>"; stage.appendChild(layer.frame); }
-    layer.inner = box ? div("inset:0;z-index:6;pointer-events:none", stage) : layer.fly; if (box) layer.inner.className = "r-in";     // small far objects and confetti, inside the frame
-    layer.cross = div("inset:0;z-index:50;pointer-events:none", stage);
+    layer.inner = box ? div("inset:0;z-index:6;pointer-events:none", stage) : layer.fly; if (box) layer.inner.className = "r-in";     // confetti, inside the frame
+    layer.cross = box ? layer.fly : div("inset:0;z-index:50;pointer-events:none", stage);
     var top = document.createElement("div"), h = ""; top.className = "top"; stage.appendChild(top);
     h += '<div class="r-bar"></div>'; if (cfg.brand || cfg.logo) h += '<div class="r-mid r-brand"></div>'; h += '<div class="r-mid r-titles"></div>'; if (cfg.footer) h += '<div class="r-mid r-foot"></div>'; h += '<div class="r-cap"></div>';
     top.innerHTML = h; layer.bar = $(".r-bar", top); layer.titles = $(".r-titles", top); capBox = $(".r-cap", top);
@@ -370,11 +377,12 @@
       sc.extra = [].slice.call(sc.node.querySelectorAll("[data-fly]"));
       var list = sc.flyers && sc.flyers.length ? sc.flyers : [names[n % names.length], names[(n + 3) % names.length]];
       for (i = 0; i < 5; i++) {        // 5 objects per scene: 3 near the edges, 2 far away behind the card
-        var far = i > 2, size = M * (far ? 0.1 : 0.15 + 0.05 * R.rand(n * 9 + i)), p = R.prop(list[i % list.length], size, cols[(i + n) % 2]);
+        var far = i > 2; if (far && layer.box) continue;      // with the large frame, all objects fly outside it
+        var size = M * (far ? 0.1 : 0.15 + 0.05 * R.rand(n * 9 + i)), p = R.prop(list[i % list.length], size, cols[(i + n) % 2]);
         if (far) p.style.filter = "blur(" + M * 0.0045 + "px) brightness(.72)";
         p.style.visibility = "hidden"; (far ? layer.inner : layer.fly).appendChild(p); flyers.push({ el: p, sc: sc, n: n, i: i, far: far, seed: n * 17 + i * 5 + 3 });
       }
-      if (n) { var c = R.prop(sc.cross || list[0], M * 0.4, cols[n % 2]); c.style.visibility = "hidden"; layer.cross.appendChild(c); crossers.push({ el: c, at: sc.start, dir: n % 2 ? 1 : -1 }); }
+      if (n) { var c = R.prop(sc.cross || list[0], M * (!layer.box ? 0.4 : tall ? 0.3 : 0.17), cols[n % 2]); c.style.visibility = "hidden"; layer.cross.appendChild(c); crossers.push({ el: c, at: sc.start, dir: n % 2 ? 1 : -1 }); }
     });
     var rgb = getComputedStyle(layer.back.parentNode).color.match(/[\d.]+/g); light = rgb && (+rgb[0] + +rgb[1] + +rgb[2]) < 380 && !/^color/.test(getComputedStyle(layer.back.parentNode).color);   // dark text = light theme
     words = o.captions === false ? [] : (o.words || D.words || []); makePhrases();
@@ -445,6 +453,11 @@
     }
     crossers.forEach(function (c) {
       var k = (t - c.at + 0.42) / 0.84; if (k <= 0 || k >= 1) { c.el.style.visibility = "hidden"; return; }
+      if (layer.box) {        // outside the frame: along the bottom (tall) or up one side (wide)
+        if (tall) place(c.el, W * (0.5 + c.dir * (k - 0.5) * 1.75), layer.box[3] * M / 1080 + (H - layer.box[3] * M / 1080) * 0.47 - Math.sin(k * Math.PI) * M * 0.03, -200 * Math.pow(Math.abs(2 * k - 1), 2), 14 * Math.cos(k * 5), c.dir * (-70 + 150 * k), c.dir * (-16 + 30 * k));
+        else place(c.el, c.dir > 0 ? W * 0.052 : W * 0.948, H * (1.15 - 1.3 * k), -120 * Math.pow(Math.abs(2 * k - 1), 2), c.dir * (-40 + 80 * k), c.dir * (-50 + 110 * k), c.dir * (-16 + 30 * k));
+        return;
+      }
       place(c.el, W * (0.5 + c.dir * (k - 0.5) * 1.75), cy - Math.sin(k * Math.PI) * M * 0.09 + M * 0.06, 90 - 330 * Math.pow(Math.abs(2 * k - 1), 2), 14 * Math.cos(k * 5), c.dir * (-70 + 150 * k), c.dir * (-16 + 30 * k));
     });
     cfg.scenes.forEach(function (sc, i) {
@@ -463,7 +476,7 @@
         if (first && !q) R.move(el, { s: 0.9 + 0.1 * R.spring(u + 0.12), ry: -10 * (1 - ease(clamp(u / 0.6 + 0.15, 0, 1))) });   // the first frame already shows the hero
         else R.flyIn(el, u, { at: first ? late - 0.1 : late - LEAD, dir: dir, x: q ? W * 0.95 : undefined });
         R.float(el, t, i + q, q ? 7 : 8);
-        if (!last && t > sc.end - 0.14) R.flyOut(el, t, { at: sc.end - 0.14 + q * 0.03, dir: i % 2 ? 1 : -1 });
+        if (!last && t > sc.end - GO) R.flyOut(el, t, { at: sc.end - GO + q * 0.03, dir: i % 2 ? 1 : -1 });
       });
     });
     if (confettiBits.length && confettiBits._on !== t) confettiBits.forEach(function (b) { b.style.visibility = "hidden"; });
