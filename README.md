@@ -128,5 +128,3 @@ The other files are bundles made for this release, so no official hash exists fo
 | kokoro-v1.0.int8.onnx | 92361116 | fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478 |
 | voices-v1.0.bin | 28213318 | 29be87102afccf8d67d20371259039aca837fe829c0d86a9e53d2c18aeade5a9 |
 | fonts.tgz | 4514127 | a2a0be9dcdf69e0d6a94f153983b1f11e0a309a9b27d3e748429e22e816b10cf |
-
-Releases v1 and v2 are kept unchanged for older prompts: https://github.com/reelvideo369/reelvideo-setup/releases/tag/v1 and https://github.com/reelvideo369/reelvideo-setup/releases/tag/v2
