@@ -58,6 +58,8 @@ This repo has no installer to run. It holds two helper files: reel.py (voice, co
 
    reel.json is the plan of one video; `reel.py --help` shows its format. reel.py make stops cleanly before a time limit with "NOT DONE YET": run the same command again until it says "VIDEO READY". After a change to one scene, add `--redo 3` (the scene number).
 
+   Kokoro makes the voice by default. For a scene that needs another voice, make that voice elsewhere and name its file in the scene: `{"secs": 4, "say": "the exact words spoken", "wav": "voice/scene1.mp3"}`. reel.py then uses that file for the scene (any sound format; "say" gives the captions) and Kokoro for the other scenes.
+
    page.html loads reel-data.js and tools/reel.js and calls Reel.start. The guide is at the top of reel.js. reel.js loads the fonts of step 4 by itself.
 
    Single steps, only when one is needed by itself:

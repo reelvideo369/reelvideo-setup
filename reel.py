@@ -20,6 +20,8 @@ reel.json (times in seconds; leave out "say" for a scene without voice, "voice" 
    "voice": {"lang": "hi", "name": "hm_omega", "speed": 1, "delay": 0.3}, "music": "sky-runner", "music_under_voice": 14,
    "scenes": [{"secs": 3.75, "say": "the words of scene 1"}, {"secs": 3.75, "say": "the words of scene 2"}]}
   music: sky-runner, neon-reboot, replicant-dreams, midnight-blue, focus-mode, or the path of a file.
+  your own voice file instead of Kokoro, for any scene: {"secs": 4, "say": "the exact words spoken", "wav": "voice/scene1.mp3"}
+  (any sound format; "say" gives the captions, leave it out for none; the other scenes still use Kokoro).
 "reel.py <command> --help" shows the options of a command. Each command loads only the libraries it needs.
 Licence: MIT (this file and the music it makes); the Kokoro model and voices are Apache-2.0.
 """
@@ -987,8 +989,8 @@ def load_reel(path):
 
 
 def voice_lines(r):
-    return [{"scene": sc["n"], "wav": "audio/line-%02d.wav" % sc["n"], "text": sc["say"], "start": sc["start"] + r["delay"], "sc": sc}
-            for sc in r["scenes"] if r.get("voice") and (sc.get("say") or "").strip()]
+    return [{"scene": sc["n"], "wav": "audio/line-%02d.wav" % sc["n"], "text": sc.get("say") or "", "start": sc["start"] + r["delay"], "sc": sc}
+            for sc in r["scenes"] if sc.get("wav") or (r.get("voice") and (sc.get("say") or "").strip())]
 
 
 def cmd_voice(argv):
@@ -999,20 +1001,26 @@ def cmd_voice(argv):
     lines, v, long_ = voice_lines(r), r.get("voice") or {}, 0
     os.makedirs("audio", exist_ok=True)
     if lines:
-        import soundfile as sf
-        from kokoro_onnx import Kokoro
         lang = LANGS.get(str(v.get("lang", "en-us")).lower(), v.get("lang"))
         name = v.get("name") or DEFAULT_VOICE.get(lang, "af_heart")
         k = None
         for ln in lines:
-            tag = json.dumps([ln["text"], lang, name, v.get("speed", 1)], ensure_ascii=False)
+            own = ln["sc"].get("wav")                                           # your own voice file for this scene, instead of Kokoro
+            if own and not os.path.isfile(own):
+                sys.exit("scene %d: the voice file %s is missing" % (ln["scene"], own))
+            tag = json.dumps(["file", own, os.path.getsize(own), int(os.path.getmtime(own))] if own else [ln["text"], lang, name, v.get("speed", 1)], ensure_ascii=False)
             mark = ln["wav"] + ".txt"
             if not (os.path.isfile(ln["wav"]) and os.path.isfile(mark) and open(mark, encoding="utf-8").read() == tag):
-                k = k or Kokoro(_tts_find(MODEL, a.model_dir), _tts_find(VOICES, a.model_dir))
-                if name not in k.get_voices():
-                    sys.exit("Unknown voice %s. See: reel.py tts --list-voices --lang %s" % (name, lang))
-                samples, sr = k.create(ln["text"].strip(), voice=name, speed=float(v.get("speed", 1)), lang=lang)
-                sf.write(ln["wav"], samples, sr)
+                if own:
+                    subprocess.run([FFMPEG, "-y", "-v", "error", "-nostdin", "-i", own, "-vn", "-ac", "1", "-c:a", "pcm_s16le", ln["wav"]], check=True)
+                else:
+                    import soundfile as sf
+                    from kokoro_onnx import Kokoro
+                    k = k or Kokoro(_tts_find(MODEL, a.model_dir), _tts_find(VOICES, a.model_dir))
+                    if name not in k.get_voices():
+                        sys.exit("Unknown voice %s. See: reel.py tts --list-voices --lang %s" % (name, lang))
+                    samples, sr = k.create(ln["text"].strip(), voice=name, speed=float(v.get("speed", 1)), lang=lang)
+                    sf.write(ln["wav"], samples, sr)
                 with open(mark, "w", encoding="utf-8") as f:
                     f.write(tag)
             with wave.open(ln["wav"]) as w:
@@ -1021,7 +1029,7 @@ def cmd_voice(argv):
             if d > room + 0.05:
                 long_ += 1
                 print("TOO LONG  scene %d: %.2f s, but only %.2f s fit. Shorten the line." % (ln["scene"], d, room))
-    words = word_times(lines) if lines else []
+    words = word_times([ln for ln in lines if ln["text"].strip()])
     data = {"width": r["w"], "height": r["h"], "fps": r["fps"], "secs": r["length"],
             "scenes": [{"start": round(sc["start"], 4), "end": round(sc["start"] + sc["frames"] / float(r["fps"]), 4)} for sc in r["scenes"]], "words": words}
     with open("reel-data.js", "w", encoding="utf-8") as f:
