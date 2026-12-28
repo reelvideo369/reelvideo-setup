@@ -1,6 +1,6 @@
 # Reel Video setup
 
-A toolkit for making narrated video reels on 64-bit Linux: Kokoro voice, an HTML page captured with Playwright for the frames, FFmpeg for the final file.
+A toolkit for making narrated video reels on 64-bit Linux (x86_64, which is what `uname -m` prints): Kokoro voice, an HTML page captured with Playwright for the frames, FFmpeg for the final file.
 
 ## Install
 
